@@ -1,0 +1,22 @@
+[gd_scene format=3 uid="uid://ru60lreauj4b"]
+
+[ext_resource type="Script" uid="uid://ccn2m8kqlnfsk" path="res://scripts/unlock_habilidades.gd" id="1_yyh8b"]
+
+[sub_resource type="NoiseTexture2D" id="NoiseTexture2D_3sytw"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_nibba"]
+size = Vector2(528.5176, 538.948)
+
+[node name="UnlockHabilidad" type="Sprite2D" unique_id=1721862332 node_paths=PackedStringArray("area")]
+position = Vector2(416.00003, 9.000002)
+scale = Vector2(0.030273395, 0.027832)
+texture = SubResource("NoiseTexture2D_3sytw")
+script = ExtResource("1_yyh8b")
+area = NodePath("Area2D")
+
+[node name="Area2D" type="Area2D" parent="." unique_id=2131260215]
+collision_layer = 0
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Area2D" unique_id=1911410945]
+position = Vector2(-0.0009765625, 17.964874)
+shape = SubResource("RectangleShape2D_nibba")

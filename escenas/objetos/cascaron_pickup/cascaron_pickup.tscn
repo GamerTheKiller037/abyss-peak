@@ -1,0 +1,29 @@
+[gd_scene format=3 uid="uid://dr152ivok0wxe"]
+
+[ext_resource type="Script" uid="uid://cyvuopjpaho4g" path="res://scripts/cascaron_pickup.gd" id="1_1pxpa"]
+[ext_resource type="Texture2D" uid="uid://coofsarx5og53" path="res://icon.svg" id="2_1pxpa"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_3sytw"]
+size = Vector2(38, 39)
+
+[node name="CascaronPickup" type="Area2D" unique_id=770666199 node_paths=PackedStringArray("etiqueta")]
+collision_layer = 0
+collision_mask = 32
+script = ExtResource("1_1pxpa")
+etiqueta = NodePath("Label")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="." unique_id=93631071]
+position = Vector2(9, 9.5)
+shape = SubResource("RectangleShape2D_3sytw")
+
+[node name="Sprite2D" type="Sprite2D" parent="." unique_id=1313765699]
+position = Vector2(9, 9)
+scale = Vector2(0.3, 0.3)
+texture = ExtResource("2_1pxpa")
+
+[node name="Label" type="Label" parent="." unique_id=1052508666]
+offset_left = 4.0
+offset_top = -32.0
+offset_right = 19.0
+offset_bottom = -9.0
+text = "E"

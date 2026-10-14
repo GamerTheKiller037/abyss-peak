@@ -1,0 +1,134 @@
+[gd_scene format=3 uid="uid://d04h1agabcgiq"]
+
+[ext_resource type="PackedScene" uid="uid://e03k10xnqcsv" path="res://escenas/personajes/personaje_worm/personaje.tscn" id="1_pdctq"]
+[ext_resource type="PackedScene" uid="uid://dagm43qpew0i4" path="res://escenas/niveles/tutorial/tutorial.tscn" id="2_snxy5"]
+[ext_resource type="PackedScene" uid="uid://cxpmpoh24tlu3" path="res://escenas/enemigos/nivel1/enemy_basic.tscn" id="3_yoxmf"]
+[ext_resource type="PackedScene" uid="uid://ru60lreauj4b" path="res://escenas/habilidades/habilidad_pared/habilidad_pared.tscn" id="4_e307b"]
+[ext_resource type="Texture2D" uid="uid://6150epaf4yrg" path="res://progres_bar/life/life_progresbar.tres" id="4_rrast"]
+[ext_resource type="Script" uid="uid://c6wlhdusdbp5n" path="res://scripts/ui_controler.gd" id="4_y7kll"]
+[ext_resource type="Texture2D" uid="uid://cm18g7agkvlbf" path="res://progres_bar/life/full_life_progresbar.tres" id="5_y7kll"]
+[ext_resource type="Texture2D" uid="uid://dlicsrb4d14ql" path="res://assets/sprites/life_progresbar_spritesheet.png" id="7_px6n3"]
+
+[sub_resource type="NoiseTexture2D" id="NoiseTexture2D_nibba"]
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_3sytw"]
+atlas = ExtResource("7_px6n3")
+region = Rect2(18.566397, 200.44138, 11.45639, 30.746475)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_nibba"]
+atlas = ExtResource("7_px6n3")
+region = Rect2(50.541, 198.442, 11.491, 34.821)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_twkuq"]
+atlas = ExtResource("7_px6n3")
+region = Rect2(295.1538, 101.813644, 34.307556, 5.807266)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_05jeh"]
+atlas = ExtResource("7_px6n3")
+region = Rect2(54.915337, 102.08395, 34.111397, 5.161682)
+
+[sub_resource type="NoiseTexture2D" id="NoiseTexture2D_3sytw"]
+
+[node name="EscenaPrincipal" type="Node2D" unique_id=896182842]
+
+[node name="PersonajeWorm" parent="." unique_id=1307817338 instance=ExtResource("1_pdctq")]
+position = Vector2(2, -10)
+
+[node name="Camera2D" type="Camera2D" parent="PersonajeWorm" unique_id=1190996527]
+position = Vector2(42.82782, -70.64328)
+
+[node name="Tutorial" parent="." unique_id=478713250 instance=ExtResource("2_snxy5")]
+
+[node name="EnemyBasic" parent="." unique_id=383384956 instance=ExtResource("3_yoxmf")]
+position = Vector2(741, 29)
+
+[node name="UnlockHabilidad" parent="." unique_id=1721862332 instance=ExtResource("4_e307b")]
+position = Vector2(353.00003, -3.999999)
+
+[node name="UnlockHabilidad2" parent="." unique_id=1208791000 instance=ExtResource("4_e307b")]
+position = Vector2(377.00003, -4)
+scale = Vector2(0.031755723, 0.027265608)
+texture = SubResource("NoiseTexture2D_nibba")
+id_unlock = 1
+
+[node name="UnlockHabilidad3" parent="." unique_id=1255462448 instance=ExtResource("4_e307b")]
+position = Vector2(400, -4)
+scale = Vector2(0.031755723, 0.027265608)
+texture = SubResource("NoiseTexture2D_nibba")
+id_unlock = 2
+
+[node name="CanvasLayer" type="CanvasLayer" parent="." unique_id=662979241]
+
+[node name="Control" type="Control" parent="CanvasLayer" unique_id=835904918 node_paths=PackedStringArray("progress_life", "progress_stamine", "progress_esencia", "dash_icon_timer", "pegarse_pared_icon", "double_jump_icon")]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("4_y7kll")
+progress_life = NodePath("ProgressbarLife")
+progress_stamine = NodePath("ProgressbarStamine")
+progress_esencia = NodePath("ProgresbarMana")
+dash_icon_timer = NodePath("DashTimer")
+pegarse_pared_icon = NodePath("Pegarse Pared Icon")
+double_jump_icon = NodePath("DoubleJumpIcon")
+
+[node name="ProgressbarLife" type="TextureProgressBar" parent="CanvasLayer/Control" unique_id=1349589099]
+layout_mode = 0
+offset_left = 4.0
+offset_top = 3.0
+offset_right = 53.0
+offset_bottom = 17.0
+value = 100.0
+texture_under = ExtResource("4_rrast")
+texture_progress = ExtResource("5_y7kll")
+texture_progress_offset = Vector2(2.145, 2.98)
+
+[node name="ProgressbarStamine" type="TextureProgressBar" parent="CanvasLayer/Control" unique_id=852943628]
+layout_mode = 0
+offset_left = 5.0
+offset_top = 31.0
+offset_right = 16.0
+offset_bottom = 67.46823
+rotation = -1.5707964
+value = 100.0
+texture_under = SubResource("AtlasTexture_3sytw")
+texture_progress = SubResource("AtlasTexture_nibba")
+
+[node name="ProgresbarMana" type="TextureProgressBar" parent="CanvasLayer/Control" unique_id=542908608]
+layout_mode = 0
+offset_left = 6.0
+offset_top = 35.0
+offset_right = 46.0
+offset_bottom = 42.0
+value = 100.0
+texture_under = SubResource("AtlasTexture_twkuq")
+texture_progress = SubResource("AtlasTexture_05jeh")
+
+[node name="DashTimer" type="TextureProgressBar" parent="CanvasLayer/Control" unique_id=1473399063]
+layout_mode = 0
+offset_left = 47.0
+offset_top = 13.0
+offset_right = 87.0
+offset_bottom = 53.0
+value = 100.0
+fill_mode = 4
+
+[node name="Pegarse Pared Icon" type="TextureRect" parent="CanvasLayer/Control" unique_id=858100660]
+layout_mode = 0
+offset_left = 414.0
+offset_top = 3.0
+offset_right = 423.0
+offset_bottom = 12.0
+texture = SubResource("NoiseTexture2D_3sytw")
+expand_mode = 1
+
+[node name="DoubleJumpIcon" type="TextureRect" parent="CanvasLayer/Control" unique_id=56271738]
+layout_mode = 0
+offset_left = 414.0
+offset_top = 3.0
+offset_right = 423.0
+offset_bottom = 12.0
+texture = SubResource("NoiseTexture2D_3sytw")
+expand_mode = 1

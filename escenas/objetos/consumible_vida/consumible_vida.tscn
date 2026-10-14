@@ -1,0 +1,19 @@
+[gd_scene format=3 uid="uid://cuawl48p47h23"]
+
+[ext_resource type="Script" uid="uid://fj38hvdx3aru" path="res://scripts/consumible.gd" id="1_d1e5f"]
+[ext_resource type="Texture2D" uid="uid://coofsarx5og53" path="res://icon.svg" id="2_s8nwu"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_3sytw"]
+
+[node name="ConsumibleVida" type="Area2D" unique_id=1366738132]
+collision_layer = 0
+collision_mask = 32
+script = ExtResource("1_d1e5f")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="." unique_id=1011213873]
+shape = SubResource("CircleShape2D_3sytw")
+
+[node name="Sprite2D" type="Sprite2D" parent="." unique_id=27363564]
+modulate = Color(1, 0, 0, 1)
+scale = Vector2(0.15, 0.15)
+texture = ExtResource("2_s8nwu")

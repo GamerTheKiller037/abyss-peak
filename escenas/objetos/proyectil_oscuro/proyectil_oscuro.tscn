@@ -1,0 +1,20 @@
+[gd_scene format=3 uid="uid://b730tsjd7am7c"]
+
+[ext_resource type="Texture2D" uid="uid://coofsarx5og53" path="res://icon.svg" id="1_ncuxu"]
+[ext_resource type="Script" uid="uid://cb447ibc2nhhl" path="res://scripts/proyectil_oscuro.gd" id="2_187r1"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_3sytw"]
+radius = 5.0
+
+[node name="ProyectilOscuro" type="Area2D" unique_id=2068964295]
+collision_layer = 0
+collision_mask = 19
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="." unique_id=1615132560]
+shape = SubResource("CircleShape2D_3sytw")
+
+[node name="Sprite2D" type="Sprite2D" parent="." unique_id=316193865]
+modulate = Color(0.8562498, 0, 1, 1)
+scale = Vector2(0.08, 0.08)
+texture = ExtResource("1_ncuxu")
+script = ExtResource("2_187r1")

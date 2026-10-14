@@ -1,0 +1,7 @@
+[gd_resource type="AtlasTexture" format=3 uid="uid://6150epaf4yrg"]
+
+[ext_resource type="Texture2D" uid="uid://dlicsrb4d14ql" path="res://assets/sprites/life_progresbar_spritesheet.png" id="1_ukqdg"]
+
+[resource]
+atlas = ExtResource("1_ukqdg")
+region = Rect2(0, 1.2441769, 49.60002, 14.756962)

@@ -1,0 +1,85 @@
+[gd_scene format=3 uid="uid://e03k10xnqcsv"]
+
+[ext_resource type="Script" uid="uid://dh5gn85d0bni4" path="res://escenas/personajes/personaje_worm/personaje_worm.gd" id="1_m5n0u"]
+[ext_resource type="SpriteFrames" uid="uid://dghhmcyg1ntdk" path="res://escenas/personajes/personaje_worm/sprite_frames_personaje_worm.tres" id="2_82qcx"]
+[ext_resource type="PackedScene" uid="uid://dr152ivok0wxe" path="res://escenas/objetos/cascaron_pickup/cascaron_pickup.tscn" id="2_ip53l"]
+[ext_resource type="PackedScene" uid="uid://b730tsjd7am7c" path="res://escenas/objetos/proyectil_oscuro/proyectil_oscuro.tscn" id="3_u4ms3"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_3sytw"]
+size = Vector2(8, 13.5)
+
+[sub_resource type="Gradient" id="Gradient_l5b8v"]
+colors = PackedColorArray(1, 1, 1, 1, 0, 0, 0, 1)
+
+[sub_resource type="GradientTexture2D" id="GradientTexture2D_bumay"]
+gradient = SubResource("Gradient_l5b8v")
+fill = 1
+fill_from = Vector2(0.5, 0.5)
+fill_to = Vector2(0.5, 0)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_nibba"]
+size = Vector2(10, 15)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_twkuq"]
+size = Vector2(2, 8)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_05jeh"]
+size = Vector2(27, 17)
+
+[node name="PersonajeWorm" type="CharacterBody2D" unique_id=1307817338 node_paths=PackedStringArray("animacion", "area_hitbox", "pared_hitbox", "pared_hitbox_colicion", "area_ataque", "luz")]
+collision_mask = 3
+script = ExtResource("1_m5n0u")
+animacion = NodePath("AnimatedSprite2D")
+area_hitbox = NodePath("HitboxDamage")
+pared_hitbox = NodePath("HitboxPared")
+pared_hitbox_colicion = NodePath("HitboxPared/CollisionShape2D")
+area_ataque = NodePath("AreaAtaque")
+luz = NodePath("PointLight2D")
+cascaron_pickup_escena = ExtResource("2_ip53l")
+proyectil_oscuro_escena = ExtResource("3_u4ms3")
+
+[node name="FlipPivot" type="Node2D" parent="." unique_id=600291741]
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="." unique_id=939097857]
+position = Vector2(-2, 12.25)
+shape = SubResource("RectangleShape2D_3sytw")
+
+[node name="PointLight2D" type="PointLight2D" parent="." unique_id=1274693740]
+position = Vector2(-1, 11)
+texture = SubResource("GradientTexture2D_bumay")
+texture_scale = 2.5
+
+[node name="AnimatedSprite2D" type="AnimatedSprite2D" parent="." unique_id=315919156]
+modulate = Color(0.18124998, 0.18124998, 0.18124998, 1)
+z_index = 10
+position = Vector2(0, 3)
+sprite_frames = ExtResource("2_82qcx")
+animation = &"doble_salto"
+frame_progress = 0.6715087
+
+[node name="HitboxDamage" type="Area2D" parent="." unique_id=1624341663]
+collision_layer = 0
+collision_mask = 8
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="HitboxDamage" unique_id=1698907288]
+position = Vector2(-2, 12.5)
+shape = SubResource("RectangleShape2D_nibba")
+debug_color = Color(1, 0.425, 0.425, 0.4509804)
+
+[node name="HitboxPared" type="Area2D" parent="." unique_id=723202039]
+collision_layer = 0
+collision_mask = 2
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="HitboxPared" unique_id=1004272513]
+position = Vector2(-6, 14)
+shape = SubResource("RectangleShape2D_twkuq")
+debug_color = Color(0.3882353, 0.99215686, 0.47058824, 0.41960785)
+
+[node name="AreaAtaque" type="Area2D" parent="." unique_id=1435438399]
+collision_layer = 0
+collision_mask = 16
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="AreaAtaque" unique_id=494202030]
+position = Vector2(-1.5, 12.5)
+shape = SubResource("RectangleShape2D_05jeh")
+debug_color = Color(0.88591486, 0.9875, 0.28082034, 0.41960785)

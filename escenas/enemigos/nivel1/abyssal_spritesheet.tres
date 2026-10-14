@@ -1,0 +1,39 @@
+[gd_resource type="SpriteFrames" format=3 uid="uid://efy5ss560ssx"]
+
+[ext_resource type="Texture2D" uid="uid://mfux6w4t14k7" path="res://assets/sprites/abyssal_spritesheet.png" id="1_04ahr"]
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_u8gqm"]
+atlas = ExtResource("1_04ahr")
+region = Rect2(0, 0, 80, 48)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_qebsp"]
+atlas = ExtResource("1_04ahr")
+region = Rect2(80, 0, 80, 48)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_tbfyn"]
+atlas = ExtResource("1_04ahr")
+region = Rect2(160, 0, 80, 48)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_s6a8e"]
+atlas = ExtResource("1_04ahr")
+region = Rect2(240, 0, 80, 48)
+
+[resource]
+animations = [{
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_u8gqm")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_qebsp")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_tbfyn")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_s6a8e")
+}],
+"loop": 1,
+"name": &"swim",
+"speed": 5.0
+}]

@@ -1,0 +1,431 @@
+# personaje_worm.gd
+class_name PersonajeWorm
+extends CharacterBody2D
+
+signal personaje_muerto
+
+# --- Tus nodos de siempre (mismos nombres: tus asignaciones en la escena se conservan) ---
+@export var animacion: AnimatedSprite2D
+@export var area_2d: Area2D
+@export var material_personaje_rojo: ShaderMaterial
+@export var area_hitbox: Area2D
+@export var pared_hitbox: Area2D
+@export var pared_hitbox_colicion: CollisionShape2D
+
+# --- Nuevos (hay que asignarlos en el Inspector) ---
+@export_group("Cascarones")
+## Area2D hija del personaje con un CollisionShape2D. Es la zona de golpe de la espada.
+@export var area_ataque: Area2D
+## PointLight2D hija del personaje. Se enciende segun la forma.
+@export var luz: PointLight2D
+@export var cascaron_pickup_escena: PackedScene
+@export var proyectil_oscuro_escena: PackedScene
+## Posicion del "centro del cuerpo" respecto al origen del personaje (de ahi salen los ataques).
+@export var centro_cuerpo: Vector2 = Vector2(0.0, 14.0)
+## Opcional. Indice = valor del enum Forma (0 parasito, 1/2/3 cascarones).
+## Todos los SpriteFrames deben usar los mismos nombres de animacion.
+@export var frames_por_forma: Array[SpriteFrames] = []
+
+# Costos
+const COSTO_DASH: float = 25.0
+const COSTO_ATAQUE: float = 15.0
+const COSTO_PARED_POR_SEG: float = 6.0   # lento: ~16 s colgado con la estamina llena
+const ESTAMINA_MIN_PARED: float = 5.0
+const COSTO_MAGIA_ESTAMINA: float = 20.0
+const COSTO_MAGIA_ESENCIA: float = 25.0
+
+# Combate
+const DANO_ENEMIGO: int = 10
+const DISTANCIA_ATAQUE: float = 20.0
+const DURACION_ATAQUE: float = 0.15
+const COOLDOWN_ATAQUE: float = 0.25
+const COOLDOWN_DANO: float = 0.5
+
+# Tiempos de movimiento
+const TIEMPO_SALTO_PARED: float = 0.1
+const TIEMPO_COYOTE_PARED: float = 0.1
+const TIEMPO_COOLDOWN_PARED: float = 0.1
+const TIEMPO_COYOTE_SUELO: float = 0.2
+const CORTE_SALTO: float = 0.35
+
+const COL_WALL_LEFT: Vector2 = Vector2(-6.0, 14.0)
+const COL_WALL_RIGHT: Vector2 = Vector2(2.0, 14.0)
+
+# Forma actual
+var forma: FormaStats.Forma = FormaStats.Forma.BASE
+var stats: FormaStats = FormaStats.crear(FormaStats.Forma.BASE)
+var cascaron_cercano: CascaronPickup = null # lo asigna el propio CascaronPickup
+
+# Estado general
+var _muerto: bool = false
+var _can_damage_jugador: bool = true
+var invulnerabilidad: bool = true
+var dashing: bool = false
+var direccion: float = 0.0
+var gravedad_on: bool = true
+var _mirada_x: float = 1.0
+
+# Saltos
+var can_double_jump: bool = false
+var doble_salto_animacion: bool = false
+var floor_coyote: bool = false
+var was_on_floor: bool = false
+var _timer_coyote_suelo: float = 0.0
+
+# Combate
+var atacando: bool = false
+var _puede_atacar: bool = true
+
+# Pared
+var near_wall: bool = false
+var pegado_pared: bool = false
+var saltar_pared: bool = false
+var coyote_pared: bool = false
+var can_pegado_pared: bool = true
+var direccion_pared: float = 0.0
+var _timer_salto_pared: float = 0.0
+var _timer_coyote_pared: float = 0.0
+var _timer_cooldown_pared: float = 0.0
+
+
+func _ready() -> void:
+	area_hitbox.body_entered.connect(damage_jugador)
+	pared_hitbox.body_entered.connect(tocando_pared.bind(true))
+	pared_hitbox.body_exited.connect(tocando_pared.bind(false))
+	area_ataque.body_entered.connect(_on_ataque_golpeo)
+	area_ataque.monitoring = false
+	add_to_group("personajes")
+	# Conserva la forma/esencia si el autoload ya las tenia (cambio de escena)
+	_aplicar_forma(InGameData.forma_actual, InGameData.esencia)
+
+
+func _physics_process(delta: float) -> void:
+	_actualizar_temporizadores(delta)
+
+	# Estado del suelo + coyote de suelo
+	if is_on_floor():
+		can_double_jump = true
+		doble_salto_animacion = false
+	elif was_on_floor and velocity.y >= 0.0:
+		floor_coyote = true
+		_timer_coyote_suelo = TIEMPO_COYOTE_SUELO
+	was_on_floor = is_on_floor()
+
+	if _muerto:
+		return
+
+	# GRAVEDAD
+	if not is_on_floor() and gravedad_on:
+		velocity += get_gravity() * delta
+
+	# INTERACCION (E)
+	if Input.is_action_just_pressed("interactuar"):
+		_interactuar()
+
+	# SALTO
+	if Input.is_action_just_pressed("saltar") and not dashing:
+		_intentar_salto()
+	if Input.is_action_just_released("arriba") and velocity.y < 0.0 and not dashing and not saltar_pared:
+		velocity.y *= CORTE_SALTO
+
+	# DASH
+	if Input.is_action_just_pressed("dash") and InGameData.can_dash and InGameData.dash_unlock \
+			and not dashing and direccion != 0.0 and InGameData.gastar_estamina(COSTO_DASH):
+		start_dash()
+
+	# ATAQUES
+	if Input.is_action_just_pressed("atacar"):
+		_intentar_ataque()
+	if Input.is_action_just_pressed("cast"):
+		_intentar_magia()
+
+	# DIRECCION
+	if not dashing:
+		direccion = Input.get_axis("izquierda", "derecha")
+	if direccion != 0.0:
+		_mirada_x = direccion
+
+	# PARED (solo si la forma puede)
+	if stats.puede_pared:
+		if near_wall:
+			if direccion != 0.0 and direccion == direccion_pared and can_pegado_pared \
+					and not pegado_pared and InGameData.estamina >= ESTAMINA_MIN_PARED:
+				attach_to_wall()
+		elif pegado_pared:
+			release_wall()
+
+	# Colgado de la pared: consume estamina poco a poco; si se agota, se suelta
+	if pegado_pared and not InGameData.drenar_estamina(COSTO_PARED_POR_SEG * delta):
+		release_wall()
+
+	# MOVIMIENTO X
+	if direccion == 0.0:
+		velocity.x = 0.0
+		if pegado_pared:
+			release_wall()
+	else:
+		change_wall_collision()
+		direccion_pared = direccion
+		if not pegado_pared and not saltar_pared:
+			if dashing:
+				velocity.x = direccion * stats.dash_speed
+			else:
+				velocity.x = direccion * stats.velocidad
+				if not atacando:
+					animacion.flip_h = direccion < 0.0
+
+	move_and_slide()
+
+	_actualizar_animacion()
+
+
+# ---------- TEMPORIZADORES (reemplazan los await del bucle fisico) ----------
+
+func _actualizar_temporizadores(delta: float) -> void:
+	if _timer_salto_pared > 0.0:
+		_timer_salto_pared -= delta
+		if _timer_salto_pared <= 0.0:
+			saltar_pared = false
+	if _timer_coyote_pared > 0.0:
+		_timer_coyote_pared -= delta
+		if _timer_coyote_pared <= 0.0:
+			coyote_pared = false
+	if _timer_cooldown_pared > 0.0:
+		_timer_cooldown_pared -= delta
+		if _timer_cooldown_pared <= 0.0:
+			can_pegado_pared = true
+	if _timer_coyote_suelo > 0.0:
+		_timer_coyote_suelo -= delta
+		if _timer_coyote_suelo <= 0.0:
+			floor_coyote = false
+
+
+# ---------- ANIMACION ----------
+
+func _tiene_animacion(nombre: StringName) -> bool:
+	return animacion.sprite_frames != null and animacion.sprite_frames.has_animation(nombre)
+
+
+func _reproducir(nombre: StringName) -> void:
+	if _tiene_animacion(nombre):
+		animacion.play(nombre)
+
+
+func _actualizar_animacion() -> void:
+	if atacando and _tiene_animacion(&"atacar"):
+		animacion.play(&"atacar")
+	elif dashing:
+		_reproducir(&"dash")
+	elif pegado_pared:
+		_reproducir(&"pared")
+	elif not is_on_floor():
+		if doble_salto_animacion:
+			_reproducir(&"doble_salto")
+		else:
+			_reproducir(&"saltar")
+	elif velocity.x != 0.0:
+		_reproducir(&"moverse")
+	else:
+		_reproducir(&"idle")
+
+
+# ---------- FORMAS / CASCARONES ----------
+
+func _aplicar_forma(nueva: FormaStats.Forma, esencia_nueva: float) -> void:
+	forma = nueva
+	stats = FormaStats.crear(nueva)
+	InGameData.aplicar_forma(nueva, stats, esencia_nueva)
+
+	if luz != null:
+		luz.enabled = stats.tiene_luz
+	if pegado_pared and not stats.puede_pared:
+		release_wall()
+
+	var idx: int = int(nueva)
+	if idx < frames_por_forma.size() and frames_por_forma[idx] != null:
+		animacion.sprite_frames = frames_por_forma[idx]
+
+
+func _interactuar() -> void:
+	if dashing or atacando:
+		return
+
+	if cascaron_cercano != null:
+		# Recoger. Si ya llevamos uno, intercambia: el actual queda en el suelo.
+		var pickup: CascaronPickup = cascaron_cercano
+		var nueva: FormaStats.Forma = pickup.forma
+		var esencia_nueva: float = pickup.esencia_guardada
+		if esencia_nueva < 0.0:
+			esencia_nueva = FormaStats.crear(nueva).esencia_max # cascaron nuevo: mana lleno
+		var anterior: FormaStats.Forma = forma
+		var esencia_anterior: float = InGameData.esencia
+
+		pickup.queue_free()
+		cascaron_cercano = null
+		if anterior != FormaStats.Forma.BASE:
+			_soltar_cascaron(anterior, esencia_anterior)
+		_aplicar_forma(nueva, esencia_nueva)
+	elif forma != FormaStats.Forma.BASE:
+		# Dejar el cascaron en el suelo y volver a parasito
+		_soltar_cascaron(forma, InGameData.esencia)
+		_aplicar_forma(FormaStats.Forma.BASE, 0.0)
+
+
+func _soltar_cascaron(forma_a_soltar: FormaStats.Forma, esencia_guardada: float) -> void:
+	if cascaron_pickup_escena == null:
+		push_warning("PersonajeWorm: falta asignar cascaron_pickup_escena")
+		return
+	var pickup: CascaronPickup = cascaron_pickup_escena.instantiate() as CascaronPickup
+	pickup.forma = forma_a_soltar
+	pickup.esencia_guardada = esencia_guardada # el cascaron conserva su mana
+	get_parent().add_child(pickup)
+	pickup.global_position = global_position
+
+
+# ---------- SALTO ----------
+
+func _intentar_salto() -> void:
+	if pegado_pared or coyote_pared:
+		saltar_desde_pared()
+	elif is_on_floor() or floor_coyote:
+		velocity.y = stats.velocidad_salto
+		floor_coyote = false
+		_timer_coyote_suelo = 0.0
+	elif can_double_jump and stats.doble_salto:
+		velocity.y = stats.velocidad_salto
+		can_double_jump = false
+		doble_salto_animacion = true
+		if direccion != 0.0:
+			velocity.x = direccion * stats.velocidad
+
+
+# ---------- PARED ----------
+
+func tocando_pared(_body: Node2D, is_touching: bool) -> void:
+	near_wall = is_touching
+
+
+func attach_to_wall() -> void:
+	can_pegado_pared = false
+	gravedad_on = false
+	velocity.y = 0.0
+	pegado_pared = true
+	can_double_jump = false
+
+
+func release_wall() -> void:
+	gravedad_on = true
+	if pegado_pared:
+		pegado_pared = false
+		coyote_pared = true
+		_timer_coyote_pared = TIEMPO_COYOTE_PARED
+	if not can_pegado_pared:
+		_timer_cooldown_pared = TIEMPO_COOLDOWN_PARED
+
+
+func saltar_desde_pared() -> void:
+	velocity.y = stats.velocidad_salto
+	velocity.x = -direccion_pared * (stats.velocidad * 2.0)
+	saltar_pared = true
+	_timer_salto_pared = TIEMPO_SALTO_PARED
+	release_wall()
+	# Evita encadenar otro salto de pared con el coyote time
+	coyote_pared = false
+	_timer_coyote_pared = 0.0
+
+
+func change_wall_collision() -> void:
+	if direccion < 0.0:
+		pared_hitbox_colicion.position = COL_WALL_LEFT
+		direccion_pared = -1.0
+	elif direccion > 0.0:
+		pared_hitbox_colicion.position = COL_WALL_RIGHT
+		direccion_pared = 1.0
+
+
+# ---------- DASH ----------
+
+func start_dash() -> void:
+	dashing = true
+	gravedad_on = false
+	InGameData.can_dash = false
+	await get_tree().create_timer(stats.dash_time).timeout
+	dashing = false
+	gravedad_on = not pegado_pared
+
+
+# ---------- ATAQUES ----------
+
+# Direccion segun la tecla presionada. Vertical tiene prioridad; sin tecla, hacia donde mira.
+func _obtener_direccion_ataque() -> Vector2:
+	var input_dir: Vector2 = Input.get_vector("izquierda", "derecha", "arriba", "abajo")
+	if input_dir.y != 0.0:
+		return Vector2(0.0, signf(input_dir.y))
+	if input_dir.x != 0.0:
+		return Vector2(signf(input_dir.x), 0.0)
+	return Vector2(_mirada_x, 0.0)
+
+
+func _intentar_ataque() -> void:
+	if not stats.puede_atacar or not _puede_atacar or dashing or pegado_pared:
+		return
+	if not InGameData.gastar_estamina(COSTO_ATAQUE):
+		return
+	_ejecutar_ataque(_obtener_direccion_ataque())
+
+
+func _ejecutar_ataque(dir: Vector2) -> void:
+	_puede_atacar = false
+	atacando = true
+	if dir.x != 0.0:
+		animacion.flip_h = dir.x < 0.0
+	area_ataque.position = centro_cuerpo + dir * DISTANCIA_ATAQUE
+	area_ataque.rotation = dir.angle()
+	area_ataque.set_deferred("monitoring", true)
+
+	await get_tree().create_timer(DURACION_ATAQUE).timeout
+	area_ataque.set_deferred("monitoring", false)
+	atacando = false
+
+	await get_tree().create_timer(COOLDOWN_ATAQUE).timeout
+	_puede_atacar = true
+
+
+func _on_ataque_golpeo(body: Node2D) -> void:
+	if body.has_method("recibir_dano"):
+		body.call("recibir_dano", stats.dano_ataque)
+
+
+func _intentar_magia() -> void:
+	if not stats.puede_magia or dashing or pegado_pared or proyectil_oscuro_escena == null:
+		return
+	if InGameData.esencia < COSTO_MAGIA_ESENCIA or InGameData.estamina < COSTO_MAGIA_ESTAMINA:
+		return
+	InGameData.gastar_esencia(COSTO_MAGIA_ESENCIA)
+	InGameData.gastar_estamina(COSTO_MAGIA_ESTAMINA)
+
+	var dir: Vector2 = _obtener_direccion_ataque()
+	var proyectil: ProyectilOscuro = proyectil_oscuro_escena.instantiate() as ProyectilOscuro
+	proyectil.direccion = dir
+	proyectil.dano = stats.dano_magia
+	get_parent().add_child(proyectil)
+	proyectil.global_position = global_position + centro_cuerpo + dir * 16.0
+
+
+# ---------- DANO RECIBIDO ----------
+
+func damage_jugador(_body: Node2D) -> void:
+	if not _can_damage_jugador:
+		return
+	InGameData.cambiar_vida(-DANO_ENEMIGO)
+	InGameData.personaje_hurt.emit()
+	cooldown_damage()
+	if InGameData.vida <= 0:
+		_muerto = true
+		personaje_muerto.emit()
+
+
+func cooldown_damage() -> void:
+	_can_damage_jugador = false
+	await get_tree().create_timer(COOLDOWN_DANO).timeout
+	_can_damage_jugador = true
