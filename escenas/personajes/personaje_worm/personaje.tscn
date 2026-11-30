@@ -27,6 +27,7 @@ size = Vector2(2, 8)
 size = Vector2(27, 17)
 
 [node name="PersonajeWorm" type="CharacterBody2D" unique_id=1307817338 node_paths=PackedStringArray("animacion", "area_hitbox", "pared_hitbox", "pared_hitbox_colicion", "area_ataque", "luz")]
+collision_layer = 32
 collision_mask = 3
 script = ExtResource("1_m5n0u")
 animacion = NodePath("AnimatedSprite2D")
@@ -54,8 +55,8 @@ modulate = Color(0.18124998, 0.18124998, 0.18124998, 1)
 z_index = 10
 position = Vector2(0, 3)
 sprite_frames = ExtResource("2_82qcx")
-animation = &"doble_salto"
-frame_progress = 0.6715087
+animation = &"atacar"
+frame_progress = 0.94908035
 
 [node name="HitboxDamage" type="Area2D" parent="." unique_id=1624341663]
 collision_layer = 0
@@ -76,10 +77,10 @@ shape = SubResource("RectangleShape2D_twkuq")
 debug_color = Color(0.3882353, 0.99215686, 0.47058824, 0.41960785)
 
 [node name="AreaAtaque" type="Area2D" parent="." unique_id=1435438399]
-collision_layer = 0
-collision_mask = 16
+collision_layer = 16
+collision_mask = 8
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="AreaAtaque" unique_id=494202030]
-position = Vector2(-1.5, 12.5)
+position = Vector2(-2, 13)
 shape = SubResource("RectangleShape2D_05jeh")
 debug_color = Color(0.88591486, 0.9875, 0.28082034, 0.41960785)

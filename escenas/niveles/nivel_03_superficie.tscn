@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/niveles/nivel_03_superficie.gd" id="1_nivel"]
+
+[node name="Nivel03Superficie" type="Node2D"]
+script = ExtResource("1_nivel")

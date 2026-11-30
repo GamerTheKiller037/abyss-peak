@@ -1,0 +1,6 @@
+[gd_scene format=3 uid="uid://d2721jbgnwumi"]
+
+[ext_resource type="Script" uid="uid://baauhf57yr478" path="res://scripts/niveles/nivel_01_abismo.gd" id="1_nivel"]
+
+[node name="Nivel01Abismo" type="Node2D" unique_id=721951509]
+script = ExtResource("1_nivel")

@@ -1,6 +1,7 @@
 [gd_scene format=3 uid="uid://d04h1agabcgiq"]
 
 [ext_resource type="PackedScene" uid="uid://e03k10xnqcsv" path="res://escenas/personajes/personaje_worm/personaje.tscn" id="1_pdctq"]
+[ext_resource type="PackedScene" path="res://escenas/efectos/burbujas_ambiente.tscn" id="2_ictn0"]
 [ext_resource type="PackedScene" uid="uid://dagm43qpew0i4" path="res://escenas/niveles/tutorial/tutorial.tscn" id="2_snxy5"]
 [ext_resource type="PackedScene" uid="uid://cxpmpoh24tlu3" path="res://escenas/enemigos/nivel1/enemy_basic.tscn" id="3_yoxmf"]
 [ext_resource type="PackedScene" uid="uid://ru60lreauj4b" path="res://escenas/habilidades/habilidad_pared/habilidad_pared.tscn" id="4_e307b"]
@@ -8,6 +9,7 @@
 [ext_resource type="Script" uid="uid://c6wlhdusdbp5n" path="res://scripts/ui_controler.gd" id="4_y7kll"]
 [ext_resource type="Texture2D" uid="uid://cm18g7agkvlbf" path="res://progres_bar/life/full_life_progresbar.tres" id="5_y7kll"]
 [ext_resource type="Texture2D" uid="uid://dlicsrb4d14ql" path="res://assets/sprites/life_progresbar_spritesheet.png" id="7_px6n3"]
+[ext_resource type="PackedScene" path="res://escenas/efectos/ascii_post.tscn" id="9_asb8d"]
 
 [sub_resource type="NoiseTexture2D" id="NoiseTexture2D_nibba"]
 
@@ -37,6 +39,9 @@ position = Vector2(2, -10)
 [node name="Camera2D" type="Camera2D" parent="PersonajeWorm" unique_id=1190996527]
 position = Vector2(42.82782, -70.64328)
 
+[node name="BurbujasAmbiente" parent="PersonajeWorm" unique_id=238951068 instance=ExtResource("2_ictn0")]
+position = Vector2(0.125, -70.643)
+
 [node name="Tutorial" parent="." unique_id=478713250 instance=ExtResource("2_snxy5")]
 
 [node name="EnemyBasic" parent="." unique_id=383384956 instance=ExtResource("3_yoxmf")]
@@ -58,6 +63,7 @@ texture = SubResource("NoiseTexture2D_nibba")
 id_unlock = 2
 
 [node name="CanvasLayer" type="CanvasLayer" parent="." unique_id=662979241]
+layer = 2
 
 [node name="Control" type="Control" parent="CanvasLayer" unique_id=835904918 node_paths=PackedStringArray("progress_life", "progress_stamine", "progress_esencia", "dash_icon_timer", "pegarse_pared_icon", "double_jump_icon")]
 layout_mode = 3
@@ -93,6 +99,7 @@ offset_right = 16.0
 offset_bottom = 67.46823
 rotation = -1.5707964
 value = 100.0
+fill_mode = 2
 texture_under = SubResource("AtlasTexture_3sytw")
 texture_progress = SubResource("AtlasTexture_nibba")
 
@@ -132,3 +139,5 @@ offset_right = 423.0
 offset_bottom = 12.0
 texture = SubResource("NoiseTexture2D_3sytw")
 expand_mode = 1
+
+[node name="AsciiPost" parent="." unique_id=1015959807 instance=ExtResource("9_asb8d")]

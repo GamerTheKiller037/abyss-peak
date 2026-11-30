@@ -1,0 +1,67 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/ui_controler.gd" id="1_ui"]
+
+[sub_resource type="Gradient" id="Gradient_blanco"]
+offsets = PackedFloat32Array(0, 1)
+colors = PackedColorArray(1, 1, 1, 1, 1, 1, 1, 1)
+
+[sub_resource type="GradientTexture2D" id="GradientTexture2D_blanco"]
+gradient = SubResource("Gradient_blanco")
+width = 10
+height = 10
+
+[node name="Hud" type="CanvasLayer"]
+layer = 2
+
+[node name="Control" type="Control" parent="." node_paths=PackedStringArray("progress_life", "progress_stamine", "progress_esencia", "dash_icon_timer")]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("1_ui")
+progress_life = NodePath("Vida")
+progress_stamine = NodePath("Estamina")
+progress_esencia = NodePath("Esencia")
+dash_icon_timer = NodePath("Dash")
+
+[node name="Vida" type="ProgressBar" parent="Control"]
+layout_mode = 0
+offset_left = 6.0
+offset_top = 5.0
+offset_right = 96.0
+offset_bottom = 11.0
+value = 100.0
+show_percentage = false
+
+[node name="Estamina" type="ProgressBar" parent="Control"]
+layout_mode = 0
+offset_left = 6.0
+offset_top = 14.0
+offset_right = 76.0
+offset_bottom = 19.0
+value = 100.0
+show_percentage = false
+
+[node name="Esencia" type="ProgressBar" parent="Control"]
+layout_mode = 0
+offset_left = 6.0
+offset_top = 22.0
+offset_right = 66.0
+offset_bottom = 27.0
+value = 100.0
+show_percentage = false
+
+[node name="Dash" type="TextureProgressBar" parent="Control"]
+layout_mode = 0
+offset_left = 100.0
+offset_top = 4.0
+offset_right = 110.0
+offset_bottom = 14.0
+value = 100.0
+fill_mode = 4
+tint_progress = Color(0.5, 0.85, 1, 1)
+texture_progress = SubResource("GradientTexture2D_blanco")

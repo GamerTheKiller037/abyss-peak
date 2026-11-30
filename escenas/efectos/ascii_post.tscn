@@ -1,0 +1,21 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/ascii_post.gd" id="1_script"]
+[ext_resource type="Shader" path="res://shaders/ascii_post.gdshader" id="2_shader"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_ascii"]
+shader = ExtResource("2_shader")
+
+[node name="AsciiPost" type="CanvasLayer"]
+layer = 1
+script = ExtResource("1_script")
+
+[node name="Pantalla" type="ColorRect" parent="."]
+material = SubResource("ShaderMaterial_ascii")
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2

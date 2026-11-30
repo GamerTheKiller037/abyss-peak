@@ -1,0 +1,484 @@
+# nivel_base.gd
+# Clase base de los 4 niveles. Cada nivel solo define _configurar() y _disenar(mapa); aqui se
+# construyen por codigo los TileMapLayer (con colisiones y capas), la decoracion con profundidad
+# (fondo lejano con parallax, fondo, terreno, frente), luces, enemigos, objetos, HUD y el shader ASCII.
+class_name NivelBase
+extends Node2D
+
+const T = GeneradorTiles.T
+const TAM: int = 16
+const FACTOR_LUZ: float = 1.6 # las texturas son claras: la oscuridad la pone el CanvasModulate
+
+const PERSONAJE: PackedScene = preload("res://escenas/personajes/personaje_worm/personaje.tscn")
+const PICKUP: PackedScene = preload("res://escenas/objetos/cascaron_pickup/cascaron_pickup.tscn")
+const POCION_VIDA: PackedScene = preload("res://escenas/objetos/consumible_vida/consumible_vida.tscn")
+const POCION_ESENCIA: PackedScene = preload("res://escenas/objetos/consumible_esencia/consumible_esencia.tscn")
+const ASCII: PackedScene = preload("res://escenas/efectos/ascii_post.tscn")
+const BURBUJAS: PackedScene = preload("res://escenas/efectos/burbujas_ambiente.tscn")
+const HUD: PackedScene = preload("res://escenas/ui/hud_ascii.tscn")
+
+const RUTAS_NIVELES: Array[String] = [
+	"res://escenas/niveles/nivel_00_tutorial.tscn",
+	"res://escenas/niveles/nivel_01_abismo.tscn",
+	"res://escenas/niveles/nivel_02_algas.tscn",
+	"res://escenas/niveles/nivel_03_superficie.tscn",
+]
+
+# --- Configuracion (la rellena cada nivel en _configurar) ---
+var nombre_nivel: String = "Nivel"
+var indice_nivel: int = 0
+var ancho: int = 64
+var alto: int = 48
+var paleta: Dictionary = {}
+var color_oscuridad: Color = Color(0.4, 0.4, 0.5)
+var tinte_ascii: Color = Color.WHITE
+var semilla: int = 1
+var estilo_fondo: String = "ruinas" # ruinas | abismo | algas | superficie
+var con_burbujas: bool = false
+
+var mapa: MapaNivel
+var tileset: TileSet
+var jugador: PersonajeWorm
+var camara: Camera2D
+var portal_nodo: PortalNivel
+var tiene_jefe: bool = false
+
+var _luces: Array[Dictionary] = []
+var _t: float = 0.0
+var _punto_inicio: Vector2 = Vector2.ZERO
+var _etiqueta: Label
+var _tween_texto: Tween
+
+
+# ---------- Para sobrescribir ----------
+
+func _configurar() -> void:
+	pass
+
+
+func _disenar(_m: MapaNivel) -> void:
+	pass
+
+
+# ---------- Construccion ----------
+
+func _ready() -> void:
+	_configurar()
+	mapa = MapaNivel.new(ancho, alto, semilla)
+	_disenar(mapa)
+	_decorar()
+	_construir_geometria()
+	_crear_capa_texto()
+	for e in mapa.entidades:
+		if String(e["t"]) == "jefe":
+			tiene_jefe = true
+	for e in mapa.entidades:
+		_crear_entidad(e)
+	_crear_ambiente()
+	_mostrar_mensaje("NIVEL %d  -  %s" % [indice_nivel, nombre_nivel], 3.5)
+
+
+func _decorar() -> void:
+	var rng: RandomNumberGenerator = mapa.rng
+	for y in range(alto):
+		for x in range(ancho):
+			var c: Vector2i = Vector2i(x, y)
+			if mapa.solidos.has(c) or mapa.fondo.has(c):
+				continue
+			match estilo_fondo:
+				"ruinas":
+					mapa.fondo[c] = T.FONDO_LADRILLO if rng.randf() < 0.88 else T.FONDO_PIEDRA
+				"abismo":
+					if rng.randf() < 0.82:
+						mapa.fondo[c] = T.FONDO_PIEDRA
+				"algas":
+					if rng.randf() < 0.06:
+						mapa.fondo[c] = T.FONDO_PIEDRA
+
+	if estilo_fondo == "algas":
+		for x in range(4, ancho - 4, 5):
+			var y0: int = alto - 1
+			while y0 > 0 and mapa.solidos.has(Vector2i(x, y0)):
+				y0 -= 1
+			var h: int = rng.randi_range(10, 26)
+			for k in range(h):
+				var c2: Vector2i = Vector2i(x, y0 - k)
+				if not mapa.solidos.has(c2):
+					mapa.fondo[c2] = T.ALGA_LARGA
+	elif estilo_fondo == "superficie":
+		for x in range(6, ancho - 6, 9):
+			for y in range(alto):
+				var c3: Vector2i = Vector2i(x, y)
+				if not mapa.solidos.has(c3):
+					mapa.fondo[c3] = T.RAYO_LUZ
+
+	var p_suelo: float = 0.0
+	var tile_suelo: int = T.ALGA
+	var p_techo: float = 0.0
+	var tile_techo: int = T.ESTALACTITA
+	match estilo_fondo:
+		"ruinas":
+			p_techo = 0.10
+			tile_techo = T.CADENA
+		"abismo":
+			p_suelo = 0.06
+			tile_suelo = T.CORAL_DECOR
+			p_techo = 0.25
+		"algas":
+			p_suelo = 0.35
+			tile_suelo = T.ALGA
+			p_techo = 0.10
+			tile_techo = T.ALGA
+		"superficie":
+			p_suelo = 0.12
+			tile_suelo = T.CORAL_DECOR
+
+	for c4 in mapa.solidos.keys():
+		var v: Vector2i = c4
+		var tile: int = mapa.solidos[v]
+		var arriba: Vector2i = v + Vector2i(0, -1)
+		var abajo: Vector2i = v + Vector2i(0, 1)
+		if not mapa.solidos.has(arriba) and not mapa.frente.has(arriba) and rng.randf() < p_suelo:
+			mapa.frente[arriba] = tile_suelo
+		if tile != T.PLATAFORMA and not mapa.solidos.has(abajo) and not mapa.frente.has(abajo) \
+				and rng.randf() < p_techo:
+			mapa.frente[abajo] = tile_techo
+
+
+func _nueva_capa(z: int, con_colision: bool) -> TileMapLayer:
+	var capa: TileMapLayer = TileMapLayer.new()
+	capa.tile_set = tileset
+	capa.z_index = z
+	capa.collision_enabled = con_colision
+	add_child(capa)
+	return capa
+
+
+func _volcar(capa: TileMapLayer, datos: Dictionary) -> void:
+	for c in datos.keys():
+		var celda: Vector2i = c
+		capa.set_cell(celda, 0, Vector2i(int(datos[celda]), 0))
+
+
+func _construir_geometria() -> void:
+	tileset = GeneradorTiles.crear_tileset(paleta)
+	_crear_fondo_lejano()
+	_volcar(_nueva_capa(-5, false), mapa.fondo)
+	_volcar(_nueva_capa(0, true), mapa.solidos)
+	_volcar(_nueva_capa(11, false), mapa.frente)
+
+
+func _crear_fondo_lejano() -> void:
+	var paralaje: Parallax2D = Parallax2D.new()
+	paralaje.scroll_scale = Vector2(0.5, 0.5)
+	paralaje.z_index = -20
+	add_child(paralaje)
+	var capa: TileMapLayer = TileMapLayer.new()
+	capa.tile_set = tileset
+	capa.collision_enabled = false
+	capa.modulate = Color(0.55, 0.55, 0.65)
+	paralaje.add_child(capa)
+
+	var ruido: FastNoiseLite = FastNoiseLite.new()
+	ruido.seed = semilla
+	ruido.frequency = 0.07
+	var x0: int = -(ancho >> 1)
+	var x1: int = ancho + (ancho >> 1)
+	var y0: int = -int(alto / 3.0)
+	var y1: int = alto + int(alto / 3.0)
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = semilla + 7
+	for x in range(x0, x1):
+		for y in range(y0, y1):
+			var n: float = ruido.get_noise_2d(float(x), float(y))
+			var c: Vector2i = Vector2i(x, y)
+			match estilo_fondo:
+				"ruinas":
+					if n > 0.25 and y > alto / 2:
+						capa.set_cell(c, 0, Vector2i(T.FONDO_LADRILLO, 0))
+				"abismo":
+					if n > 0.05:
+						capa.set_cell(c, 0, Vector2i(T.FONDO_PIEDRA, 0))
+				"superficie":
+					if n > 0.15 and y > int(alto * 0.4):
+						capa.set_cell(c, 0, Vector2i(T.FONDO_PIEDRA, 0))
+	match estilo_fondo:
+		"ruinas":
+			for x in range(x0, x1):
+				if x % 7 == 0:
+					var tope: int = rng.randi_range(int(alto * 0.15), int(alto * 0.45))
+					for y in range(tope, y1):
+						capa.set_cell(Vector2i(x, y), 0, Vector2i(T.COLUMNA, 0))
+					for k in range(1, 7):
+						capa.set_cell(Vector2i(x + k, tope), 0, Vector2i(T.FONDO_PIEDRA, 0))
+		"algas":
+			for x in range(x0, x1, 3):
+				var h: int = rng.randi_range(14, 40)
+				for k in range(h):
+					capa.set_cell(Vector2i(x, y1 - k), 0, Vector2i(T.ALGA_LARGA, 0))
+		"superficie":
+			for x in range(x0, x1, 11):
+				for y in range(y0, y1):
+					capa.set_cell(Vector2i(x, y), 0, Vector2i(T.RAYO_LUZ, 0))
+
+
+# ---------- Entidades ----------
+
+func _pie(e: Dictionary) -> Vector2:
+	return Vector2(float(int(e["x"])) * TAM + TAM * 0.5, float(int(e["y"]) + 1) * TAM)
+
+
+func _crear_entidad(e: Dictionary) -> void:
+	var pie: Vector2 = _pie(e)
+	match String(e["t"]):
+		"jugador":
+			_crear_jugador(pie)
+		"cascaron":
+			_crear_cascaron(pie, int(e["forma"]))
+		"consumible":
+			var pocion: Node2D = (POCION_ESENCIA if bool(e["esencia"]) else POCION_VIDA).instantiate() as Node2D
+			pocion.position = pie + Vector2(0, -TAM * 0.5)
+			add_child(pocion)
+		"enemigo", "jefe":
+			var enemigo: EnemigoMarino = CatalogoEnemigos.crear(String(e["id"]))
+			enemigo.position = pie
+			add_child(enemigo)
+			if String(e["t"]) == "jefe":
+				enemigo.derrotado.connect(_on_jefe_derrotado)
+		"antorcha":
+			_crear_antorcha(pie + Vector2(0, -TAM * 0.5), e["color"], float(e["energia"]), float(e["escala"]), true)
+		"luz":
+			_crear_antorcha(pie + Vector2(0, -TAM * 0.5), e["color"], float(e["energia"]), float(e["escala"]), false)
+		"portal":
+			portal_nodo = PortalNivel.new()
+			portal_nodo.position = pie
+			portal_nodo.bloqueado = tiene_jefe
+			var sig: int = indice_nivel + 1
+			portal_nodo.ruta_siguiente = RUTAS_NIVELES[sig] if sig < RUTAS_NIVELES.size() else ""
+			add_child(portal_nodo)
+		"pista":
+			_crear_pista(e)
+		"corriente":
+			var cor: CorrienteAgua = CorrienteAgua.new()
+			cor.tam = Vector2(float(e["w"]) * TAM, float(e["h"]) * TAM)
+			cor.fuerza = float(e["fuerza"])
+			cor.position = Vector2(float(int(e["x"])) * TAM, float(int(e["y"])) * TAM)
+			add_child(cor)
+		"arena":
+			_crear_arena(e)
+
+
+func _crear_jugador(pie: Vector2) -> void:
+	jugador = PERSONAJE.instantiate() as PersonajeWorm
+	jugador.position = pie + Vector2(0, -19.5)
+	_punto_inicio = jugador.position
+	add_child(jugador)
+	camara = Camera2D.new()
+	camara.position = Vector2(-2, 6)
+	camara.position_smoothing_enabled = true
+	camara.position_smoothing_speed = 7.0
+	camara.limit_left = 0
+	camara.limit_top = 0
+	camara.limit_right = ancho * TAM
+	camara.limit_bottom = alto * TAM
+	jugador.add_child(camara)
+	jugador.personaje_muerto.connect(_on_jugador_muerto)
+
+
+func _crear_cascaron(pie: Vector2, forma: int) -> void:
+	var pick: CascaronPickup = PICKUP.instantiate() as CascaronPickup
+	pick.forma = forma as FormaStats.Forma
+	pick.position = Vector2(pie.x - 9.0, pie.y - 29.0)
+	var viejo: Node = pick.get_node_or_null("Sprite2D")
+	if viejo != null:
+		viejo.queue_free()
+	var colores: Array[Color] = [Color(0.8, 0.5, 0.35), Color(0.45, 0.8, 0.6), Color(0.95, 0.8, 0.35), Color(0.9, 0.5, 0.9)]
+	var col: Color = colores[clampi(forma, 0, 3)]
+	var visual: Node2D = Node2D.new()
+	visual.position = Vector2(9, 22)
+	visual.z_index = 4
+	pick.add_child(visual)
+	var cuerpo: Polygon2D = Polygon2D.new()
+	cuerpo.polygon = TitereMarino.pts([-11, 0, -9, -10, -3, -15, 3, -15, 9, -10, 11, 0, 6, 3, -6, 3])
+	cuerpo.color = col
+	visual.add_child(cuerpo)
+	var placa: Polygon2D = Polygon2D.new()
+	placa.polygon = TitereMarino.pts([-5, -4, -3, -11, 3, -11, 5, -4])
+	placa.color = col.lightened(0.45)
+	visual.add_child(placa)
+	for sx in [-1.0, 1.0]:
+		var pinza: Polygon2D = Polygon2D.new()
+		pinza.polygon = TitereMarino.pts([sx * 10, -5, sx * 16, -9, sx * 14, -2])
+		pinza.color = col.darkened(0.15)
+		visual.add_child(pinza)
+	var luz: PointLight2D = PointLight2D.new()
+	luz.texture = GeneradorTiles.textura_luz()
+	luz.color = col.lightened(0.3)
+	luz.energy = 1.1
+	luz.texture_scale = 1.5
+	luz.position = Vector2(0, -6)
+	visual.add_child(luz)
+	add_child(pick)
+
+
+func _crear_antorcha(pos: Vector2, color: Color, energia_base: float, escala_base: float, con_llama: bool) -> void:
+	var energia: float = energia_base * FACTOR_LUZ
+	var escala: float = escala_base * 0.6
+	var raiz: Node2D = Node2D.new()
+	raiz.position = pos
+	raiz.z_index = 3
+	add_child(raiz)
+	var llama: Polygon2D = null
+	if con_llama:
+		var soporte: Polygon2D = Polygon2D.new()
+		soporte.polygon = TitereMarino.caja(-2, 2, 4, 6)
+		soporte.color = Color(0.25, 0.2, 0.18)
+		raiz.add_child(soporte)
+		llama = Polygon2D.new()
+		llama.polygon = TitereMarino.pts([0, -8, 3.5, -1, 2.5, 3, -2.5, 3, -3.5, -1])
+		llama.color = color.lightened(0.35)
+		raiz.add_child(llama)
+		var nucleo: Polygon2D = Polygon2D.new()
+		nucleo.polygon = TitereMarino.pts([0, -4, 1.6, 0, 0.8, 2, -0.8, 2, -1.6, 0])
+		nucleo.color = Color(1, 1, 0.9)
+		raiz.add_child(nucleo)
+	var luz: PointLight2D = PointLight2D.new()
+	luz.texture = GeneradorTiles.textura_luz()
+	luz.color = color
+	luz.energy = energia
+	luz.texture_scale = escala
+	raiz.add_child(luz)
+	_luces.append({"luz": luz, "base": energia, "fase": randf() * TAU, "llama": llama})
+
+
+func _crear_area(rect: Rect2, mascara: int) -> Area2D:
+	var area: Area2D = Area2D.new()
+	area.collision_layer = 0
+	area.collision_mask = mascara
+	var forma: CollisionShape2D = CollisionShape2D.new()
+	var r: RectangleShape2D = RectangleShape2D.new()
+	r.size = rect.size
+	forma.shape = r
+	forma.position = rect.size * 0.5
+	area.position = rect.position
+	area.add_child(forma)
+	add_child(area)
+	return area
+
+
+func _crear_pista(e: Dictionary) -> void:
+	var rect: Rect2 = Rect2(float(int(e["x"])) * TAM, float(int(e["y"])) * TAM, float(e["w"]) * TAM, float(e["h"]) * TAM)
+	var area: Area2D = _crear_area(rect, 32)
+	var texto: String = String(e["texto"])
+	area.body_entered.connect(func(body: Node2D) -> void:
+		if body is PersonajeWorm:
+			_mostrar_mensaje(texto, 5.0))
+
+
+func _crear_arena(e: Dictionary) -> void:
+	var arena: ArenaOleadas = ArenaOleadas.new()
+	var rect: Rect2 = Rect2(float(int(e["x"])) * TAM, float(int(e["y"])) * TAM, float(e["w"]) * TAM, float(e["h"]) * TAM)
+	var barreras: Array[Rect2] = []
+	for b in e["barreras"]:
+		var r: Rect2i = b
+		barreras.append(Rect2(float(r.position.x) * TAM, float(r.position.y) * TAM, float(r.size.x) * TAM, float(r.size.y) * TAM))
+	arena.configurar(rect, e["oleadas"], barreras)
+	add_child(arena)
+	var recompensa: Array = e["recompensa"]
+	arena.completada.connect(func() -> void:
+		_mostrar_mensaje("Zona despejada", 3.0)
+		for r in recompensa:
+			_crear_entidad(r))
+
+
+# ---------- Ambiente / UI ----------
+
+func _crear_ambiente() -> void:
+	var modulo: CanvasModulate = CanvasModulate.new()
+	modulo.color = color_oscuridad
+	add_child(modulo)
+	var ascii: AsciiPost = ASCII.instantiate() as AsciiPost
+	ascii.tinte = tinte_ascii
+	add_child(ascii)
+	add_child(HUD.instantiate())
+	if con_burbujas and camara != null:
+		var b: Node2D = BURBUJAS.instantiate() as Node2D
+		b.position = Vector2(0, 125)
+		camara.add_child(b)
+
+
+func _crear_capa_texto() -> void:
+	var capa: CanvasLayer = CanvasLayer.new()
+	capa.layer = 3 # por encima del ASCII y del HUD: el texto queda nitido
+	add_child(capa)
+	_etiqueta = Label.new()
+	_etiqueta.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	_etiqueta.offset_top = -52.0
+	_etiqueta.offset_bottom = -16.0
+	_etiqueta.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_etiqueta.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_etiqueta.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_etiqueta.add_theme_font_size_override("font_size", 10)
+	_etiqueta.add_theme_constant_override("outline_size", 4)
+	_etiqueta.add_theme_color_override("font_outline_color", Color.BLACK)
+	_etiqueta.modulate.a = 0.0
+	_etiqueta.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	capa.add_child(_etiqueta)
+
+
+func _mostrar_mensaje(texto: String, duracion: float) -> void:
+	if _etiqueta == null:
+		return
+	_etiqueta.text = texto
+	if _tween_texto != null:
+		_tween_texto.kill()
+	_etiqueta.modulate.a = 1.0
+	_tween_texto = create_tween()
+	_tween_texto.tween_interval(duracion)
+	_tween_texto.tween_property(_etiqueta, "modulate:a", 0.0, 1.0)
+
+
+# ---------- Eventos ----------
+
+func _on_jefe_derrotado(_enemigo: EnemigoMarino) -> void:
+	if portal_nodo != null:
+		portal_nodo.desbloquear()
+	_mostrar_mensaje("El portal se ha abierto", 4.0)
+
+
+func _on_jugador_muerto() -> void:
+	_mostrar_mensaje("Tu cascaron se ha roto...", 3.0)
+	await get_tree().create_timer(1.6).timeout
+	InGameData.reiniciar_partida()
+	get_tree().reload_current_scene()
+
+
+func _process(delta: float) -> void:
+	_t += delta
+	for d in _luces:
+		var luz: PointLight2D = d["luz"] as PointLight2D
+		if not is_instance_valid(luz):
+			continue
+		var f: float = float(d["fase"])
+		luz.energy = float(d["base"]) * (1.0 + 0.10 * sin(_t * 9.0 + f) + 0.06 * sin(_t * 23.0 + f * 2.0))
+		var llama: Polygon2D = d["llama"] as Polygon2D
+		if llama != null:
+			llama.scale = Vector2(1.0 + 0.08 * sin(_t * 13.0 + f), 1.0 + 0.15 * sin(_t * 17.0 + f))
+
+
+func _physics_process(_delta: float) -> void:
+	# Si el jugador cae fuera del mapa, reaparece al inicio con un pequeno castigo
+	if jugador != null and jugador.global_position.y > float(alto * TAM) + 96.0:
+		jugador.global_position = _punto_inicio
+		jugador.velocity = Vector2.ZERO
+		InGameData.cambiar_vida(-10)
+
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	# Atajos de desarrollo: F1..F4 saltan entre niveles (solo en builds de depuracion)
+	var tecla: InputEventKey = event as InputEventKey
+	if tecla == null or not tecla.pressed or tecla.echo or not OS.is_debug_build():
+		return
+	var i: int = int(tecla.keycode) - int(KEY_F1)
+	if i >= 0 and i < RUTAS_NIVELES.size():
+		get_tree().change_scene_to_file(RUTAS_NIVELES[i])
