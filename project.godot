@@ -23,10 +23,11 @@ InGameData="*uid://cgxkemx83y6ye"
 
 window/size/viewport_width=426
 window/size/viewport_height=240
-window/size/resizable=false
+window/size/resizable=true
 window/size/window_width_override=1280
 window/size/window_height_override=720
 window/stretch/mode="canvas_items"
+window/stretch/scale_mode="fractional"
 
 [input]
 

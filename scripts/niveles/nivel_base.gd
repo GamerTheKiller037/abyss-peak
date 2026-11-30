@@ -151,6 +151,9 @@ func _nueva_capa(z: int, con_colision: bool) -> TileMapLayer:
 	capa.z_index = z
 	capa.collision_enabled = con_colision
 	add_child(capa)
+	if con_colision:
+		# El terreno se dibuja tambien en la mascara de terreno del ASCII (glifos medianos + borde "=")
+		AsciiPost.marcar(capa, AsciiPost.CAPA_TERRENO)
 	return capa
 
 
@@ -166,6 +169,12 @@ func _construir_geometria() -> void:
 	_volcar(_nueva_capa(-5, false), mapa.fondo)
 	_volcar(_nueva_capa(0, true), mapa.solidos)
 	_volcar(_nueva_capa(11, false), mapa.frente)
+	# Borde brillante en la cara superior de todo lo pisable (peticion 2: caminos legibles)
+	var borde: BordePisable = BordePisable.new()
+	borde.name = "BordePisable"
+	borde.z_index = 1
+	add_child(borde)
+	borde.configurar(mapa.solidos, tinte_ascii, color_oscuridad)
 
 
 func _crear_fondo_lejano() -> void:
@@ -394,6 +403,8 @@ func _crear_arena(e: Dictionary) -> void:
 # ---------- Ambiente / UI ----------
 
 func _crear_ambiente() -> void:
+	# Color de fondo donde no hay tiles: casi negro con el tono de la zona (antes era el gris del motor)
+	RenderingServer.set_default_clear_color(Color(0.015, 0.015, 0.03).lerp(tinte_ascii * 0.08, 0.5))
 	var modulo: CanvasModulate = CanvasModulate.new()
 	modulo.color = color_oscuridad
 	add_child(modulo)
