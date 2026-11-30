@@ -81,6 +81,6 @@ collision_layer = 16
 collision_mask = 8
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="AreaAtaque" unique_id=494202030]
-position = Vector2(-2, 13)
+position = Vector2(0, 0)
 shape = SubResource("RectangleShape2D_05jeh")
 debug_color = Color(0.88591486, 0.9875, 0.28082034, 0.41960785)
