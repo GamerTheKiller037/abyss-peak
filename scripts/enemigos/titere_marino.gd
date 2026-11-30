@@ -25,6 +25,18 @@ var _torso_y: float = -8.0
 var _bases: Array[Vector2] = []
 var _tw_mod: Tween
 
+# --- Capa de horror (peticion 1: estilo Lovecraft) ---
+## Si es false se ve como antes (caricaturesco).
+static var horror_activo: bool = true
+var _zarcillos: Array[Line2D] = []
+var _zarcillos_base: Array[PackedVector2Array] = []
+var _ojos_extra: Array[Polygon2D] = []
+var _rng_h: RandomNumberGenerator = RandomNumberGenerator.new()
+var _espasmo: float = 0.0
+var _prox_espasmo: float = 2.0
+var _dir_espasmo: float = 1.0
+var _cabeza_base: Vector2 = Vector2.ZERO
+
 
 # ---------- Utilidades de dibujo ----------
 
@@ -72,11 +84,19 @@ func _tentaculo(padre: Node2D, largo: float, ancho: float, color: Color) -> void
 
 # ---------- Construccion ----------
 
-func construir(f: String, color1: Color, color2: Color, color_ojos: Color, tipo_arma: String) -> void:
+func construir(f: String, color1: Color, color2: Color, color_ojos: Color, tipo_arma: String, semilla: int = 0) -> void:
 	forma = f
-	c1 = color1
-	c2 = color2
-	ojos = color_ojos
+	_rng_h.seed = semilla if semilla != 0 else hash(f)
+	if horror_activo:
+		# Paleta oscura y enferma: carne casi negra, hueso amarillento y ojos que brillan
+		c1 = color1.darkened(0.5).lerp(Color(0.06, 0.04, 0.08), 0.25)
+		c2 = color2.darkened(0.25).lerp(Color(0.75, 0.7, 0.55), 0.3)
+		ojos = color_ojos.lightened(0.35)
+		ojos = Color(minf(ojos.r * 1.4, 2.0), minf(ojos.g * 1.4, 2.0), minf(ojos.b * 1.2, 2.0))
+	else:
+		c1 = color1
+		c2 = color2
+		ojos = color_ojos
 	match forma:
 		"cangrejo": _cangrejo()
 		"pez": _pez()
@@ -88,6 +108,10 @@ func construir(f: String, color1: Color, color2: Color, color_ojos: Color, tipo_
 		_: _cangrejo()
 	if brazo_d != null and tipo_arma != "ninguna":
 		_poner_arma(tipo_arma)
+	if horror_activo:
+		_horror()
+	if cabeza != null:
+		_cabeza_base = cabeza.position
 
 
 func _esqueleto(largo_pierna: float) -> void:
@@ -277,10 +301,119 @@ func _poner_arma(tipo: String) -> void:
 			_poli(brazo_d, pts([-4, 22, 4, 22, 4, 30, 3, 30, 3, 25, 0.8, 25, 0.8, 32, -0.8, 32, -0.8, 25, -3, 25, -3, 30, -4, 30]), filo)
 
 
+# ---------- Capa de horror ----------
+# Todo es visual: no cambia la caja de colision, el dano, la vision ni la IA del enemigo.
+
+func _r(a: float, b: float) -> float:
+	return _rng_h.randf_range(a, b)
+
+
+func _horror() -> void:
+	var ancla: Node2D = cabeza if cabeza != null else torso
+	var alto: float = absf(_torso_y) + 10.0
+	var oscuro: Color = Color(0.02, 0.01, 0.03)
+	# 1) Ojos de mas, asimetricos, que brillan
+	var n_ojos: int = _rng_h.randi_range(3, 6)
+	for k in n_ojos:
+		var r: float = _r(0.6, 1.5)
+		var pos: Vector2 = Vector2(_r(-5.0, 6.0), _r(-11.0, -1.0))
+		var o: Polygon2D = _poli(ancla, elipse(r, r * _r(0.6, 1.1), 6, pos), ojos)
+		o.z_index = 2
+		_ojos_extra.append(o)
+		_poli(ancla, elipse(r * 0.4, r * 0.4, 5, pos + Vector2(r * 0.25, 0)), oscuro).z_index = 3
+	# 2) Boca con dientes irregulares
+	if forma != "medusa":
+		var boca_y: float = -1.5 if forma != "gusano" else 2.0
+		_poli(ancla, pts([-1, boca_y, 8, boca_y - 1, 7, boca_y + 2.5, -1, boca_y + 2]), oscuro)
+		for k in 5:
+			var x: float = -0.5 + k * 1.7
+			_poli(ancla, pts([x, boca_y - 0.5, x + 0.8, boca_y + _r(1.2, 2.4), x + 1.4, boca_y - 0.3]), Color(0.9, 0.85, 0.7))
+	# 3) Zarcillos / tentaculos que cuelgan de la cara y la espalda
+	var n_z: int = _rng_h.randi_range(2, 4)
+	for k in n_z:
+		var l: Line2D = Line2D.new()
+		var base: Vector2 = Vector2(_r(-3.0, 5.0), _r(-2.0, 2.0))
+		var largo: float = _r(7.0, 13.0)
+		var puntos: PackedVector2Array = PackedVector2Array()
+		for i in 6:
+			puntos.append(base + Vector2(_r(-1.0, 1.0) - float(i) * 0.6, float(i) * largo / 5.0))
+		l.points = puntos
+		l.width = _r(0.8, 1.6)
+		var grosor: Curve = Curve.new()
+		grosor.add_point(Vector2(0, 1))
+		grosor.add_point(Vector2(1, 0.15))
+		l.width_curve = grosor
+		l.default_color = c1.lightened(0.12)
+		l.joint_mode = Line2D.LINE_JOINT_ROUND
+		ancla.add_child(l)
+		_zarcillos.append(l)
+		_zarcillos_base.append(puntos)
+	# 4) Esquirlas de hueso asimetricas en la espalda
+	for k in _rng_h.randi_range(2, 4):
+		var bx: float = _r(-7.0, 2.0)
+		var by: float = _r(-alto * 0.6, -3.0)
+		_poli(torso, pts([bx, by, bx - _r(2.0, 5.0), by - _r(4.0, 9.0), bx + 1.5, by - 1.0]), c2.lightened(0.15))
+	# 5) Grietas oscuras y una herida que brilla (textura "rota")
+	for k in 2:
+		var g: Line2D = Line2D.new()
+		var x0: float = _r(-5.0, 4.0)
+		var y0: float = _r(-10.0, -3.0)
+		g.points = PackedVector2Array([Vector2(x0, y0), Vector2(x0 + _r(-2, 2), y0 + 2.5),
+			Vector2(x0 + _r(-2, 2), y0 + 4.5), Vector2(x0 + _r(-2, 2), y0 + 6.5)])
+		g.width = 0.7
+		g.default_color = oscuro
+		torso.add_child(g)
+	var herida: Polygon2D = _poli(torso, elipse(_r(1.2, 2.2), _r(2.0, 3.5), 7, Vector2(_r(-3.0, 3.0), _r(-9.0, -4.0))),
+		ojos.lerp(Color(1.0, 0.3, 0.2), 0.4))
+	herida.z_index = 1
+	# 6) Extremidades largas y desproporcionadas (un brazo mas largo que el otro)
+	if brazo_d != null and forma not in ["medusa", "gusano"]:
+		brazo_d.scale = Vector2(1.0, _r(1.35, 1.7))
+		if brazo_i != null:
+			brazo_i.scale = Vector2(0.85, _r(0.9, 1.15))
+	if torso != null and forma not in ["medusa", "gusano"]:
+		torso.skew = _r(-0.12, 0.12)
+
+
+func _animar_horror(delta: float) -> void:
+	# Zarcillos: ondulan despacio, como si flotaran en el agua
+	for i in _zarcillos.size():
+		var base: PackedVector2Array = _zarcillos_base[i]
+		var pts2: PackedVector2Array = PackedVector2Array()
+		for k in base.size():
+			var amp: float = float(k) * 0.55
+			pts2.append(base[k] + Vector2(sin(_t * 1.7 + k * 0.8 + i * 2.0) * amp, cos(_t * 1.1 + k + i) * amp * 0.3))
+		_zarcillos[i].points = pts2
+	# Ojos extra: laten y parpadean a destiempo
+	for i in _ojos_extra.size():
+		var o: Polygon2D = _ojos_extra[i]
+		var cerrado: bool = fmod(_t + i * 0.77, 4.0 + i * 0.6) < 0.12
+		o.scale = Vector2(1.0, 0.1 if cerrado else 1.0 + sin(_t * 3.0 + i) * 0.08)
+	# Espasmos: un tiron brusco de la cabeza y el torso cada pocos segundos
+	_prox_espasmo -= delta
+	if _prox_espasmo <= 0.0:
+		_espasmo = 0.14
+		_dir_espasmo = -_dir_espasmo
+		_prox_espasmo = _r(1.6, 4.2)
+	if _espasmo > 0.0:
+		_espasmo -= delta
+		var k2: float = _espasmo / 0.14
+		if cabeza != null and cabeza != torso:
+			cabeza.rotation = _dir_espasmo * 0.45 * k2
+			cabeza.position = _cabeza_base + Vector2(_dir_espasmo * 1.2 * k2, 0)
+		if torso != null:
+			torso.rotation = _dir_espasmo * 0.08 * k2
+	elif cabeza != null and cabeza != torso and not golpeando:
+		cabeza.rotation = lerpf(cabeza.rotation, sin(_t * 0.7) * 0.12, 0.1)
+		cabeza.position = cabeza.position.lerp(_cabeza_base, 0.2)
+
+
 # ---------- Animacion ----------
 
 func animar(delta: float, caminando: bool) -> void:
 	_t += delta
+	if horror_activo:
+		_animar_horror(delta)
 	match forma:
 		"gusano":
 			_anim_gusano(caminando)
@@ -288,7 +421,8 @@ func animar(delta: float, caminando: bool) -> void:
 		"medusa":
 			_anim_medusa()
 			return
-	var s: float = sin(_t * 9.0)
+	# Paso lento y pesado (arrastre) en el modo horror
+	var s: float = sin(_t * (5.5 if horror_activo else 9.0))
 	if caminando:
 		pierna_i.rotation = s * 0.7
 		pierna_d.rotation = -s * 0.7

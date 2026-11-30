@@ -78,7 +78,7 @@ func _ready() -> void:
 	add_child(_visual)
 	titere = TitereMarino.new()
 	_visual.add_child(titere)
-	titere.construir(String(datos["forma"]), datos["c1"], datos["c2"], datos["ojos"], String(datos["arma"]))
+	titere.construir(String(datos["forma"]), datos["c1"], datos["c2"], datos["ojos"], String(datos["arma"]), hash(id_enemigo))
 	flotante = flotante or titere.flotante
 
 	_crear_barra()
@@ -352,6 +352,9 @@ func recibir_dano(cantidad: int) -> void:
 		return
 	vida -= cantidad
 	titere.destellar()
+	# Juice opcional (se desactiva en Opciones > Accesibilidad)
+	EfectosCamara.sacudir(get_tree(), 1.2, 0.10)
+	EfectosCamara.pausa_golpe(get_tree(), 0.04)
 	_actualizar_barra()
 	if not resistente and jugador != null and is_instance_valid(jugador):
 		velocity.x = signf(global_position.x - jugador.global_position.x) * 90.0
@@ -365,6 +368,11 @@ func recibir_dano(cantidad: int) -> void:
 func _morir() -> void:
 	estado = Estado.MUERTO
 	Sonidos.reproducir(&"muerte_enemigo", -3.0)
+	if resistente:
+		EfectosCamara.sacudir(get_tree(), 4.0, 0.6)
+		EfectosCamara.pausa_golpe(get_tree(), 0.12)
+	else:
+		EfectosCamara.sacudir(get_tree(), 2.0, 0.18)
 	set_deferred("collision_layer", 0)
 	velocity = Vector2.ZERO
 	derrotado.emit(self)

@@ -119,6 +119,7 @@ func _correr() -> void:
 		await esperar(60)
 
 	await _pruebas_beta()
+	await _pruebas_pulido()
 	print("=== RESUMEN: %d pruebas, %d fallos ===" % [resultados.size(), fallos])
 	get_tree().quit(0)
 
@@ -258,3 +259,86 @@ func _pruebas_beta() -> void:
 	menu.queue_free()
 	get_node("/root/Sonidos").detener_musica()
 	await esperar(5)
+
+
+func _pruebas_pulido() -> void:
+	var igd: Node = get_node("/root/InGameData")
+	var aj: Node = get_node("/root/Ajustes")
+	# T16 caparazones procedurales: cada forma construye su titere y es mas grande que la anterior
+	var nivel: NivelBase = (load(NivelBase.RUTAS_NIVELES[0]) as PackedScene).instantiate() as NivelBase
+	get_tree().root.add_child(nivel)
+	await esperar(10)
+	var pj: PersonajeWorm = nivel.jugador
+	var tamanos: Array[float] = []
+	for f in 4:
+		igd.aplicar_forma(f, FormaStats.crear(f), 999.0)
+		pj.titere.construir(f)
+		await esperar(2)
+		var r: Rect2 = _rect_poligonos(pj.titere._cuerpo)
+		tamanos.append(r.size.x * r.size.y)
+	ok("T16-caparazones", tamanos[1] > tamanos[0] and tamanos[2] > 0.0 and tamanos[3] > tamanos[1],
+		"area visual por forma: %s" % str(tamanos))
+	igd.reiniciar_partida()
+	# T17 ambiente: algas con shader, ambiente bajo la camara, efectos de camara
+	var amb: Node = nivel.camara.get_node_or_null("AmbienteMarino")
+	var algas_shader: int = 0
+	for h in nivel.get_children():
+		if h is TileMapLayer and (h as TileMapLayer).material is ShaderMaterial: algas_shader += 1
+	ok("T17-ambiente", amb != null and amb.get_child_count() > 3 and algas_shader == 2, "ambiente con %d nodos, capas de algas con shader: %d" % [amb.get_child_count() if amb != null else 0, algas_shader])
+	aj.temblor_pantalla = false
+	EfectosCamara.sacudir(get_tree(), 5.0, 0.5)
+	await esperar(3)
+	var quieta: bool = nivel.camara.offset == Vector2.ZERO
+	aj.temblor_pantalla = true
+	EfectosCamara.sacudir(get_tree(), 5.0, 0.5)
+	await esperar(3)
+	var tiembla: bool = nivel.camara.offset != Vector2.ZERO
+	ok("T17-temblor-opcional", quieta and tiembla, "temblor apagado: camara quieta=%s, encendido: tiembla=%s" % [quieta, tiembla])
+	aj.hit_stop = false
+	EfectosCamara.pausa_golpe(get_tree(), 0.2)
+	var sin_pausa: bool = is_equal_approx(Engine.time_scale, 1.0)
+	aj.hit_stop = true
+	EfectosCamara.pausa_golpe(get_tree(), 0.05)
+	var con_pausa: bool = Engine.time_scale < 1.0
+	await get_tree().create_timer(0.2, true, false, true).timeout
+	ok("T17-hitstop-opcional", sin_pausa and con_pausa and is_equal_approx(Engine.time_scale, 1.0), "apagado no pausa=%s, encendido pausa=%s, vuelve a 1.0=%s" % [sin_pausa, con_pausa, Engine.time_scale])
+	# T18 proyectil: dano intacto y se destruye al impactar con particulas
+	var objetivo: EnemigoMarino = null
+	for en in get_tree().get_nodes_in_group("enemigos"):
+		if en is EnemigoMarino and not en is MiniJefe: objetivo = en
+	var p: ProyectilOscuro = (load("res://escenas/objetos/proyectil_oscuro/proyectil_oscuro.tscn") as PackedScene).instantiate() as ProyectilOscuro
+	p.direccion = Vector2.RIGHT
+	p.dano = FormaStats.crear(1).dano_magia
+	var dano_esperado: int = p.dano
+	nivel.add_child(p)
+	p.global_position = objetivo.global_position + Vector2(-30, -200) # lejos del terreno
+	var visible_ok: bool = p._visual != null and p._visual.get_child_count() >= 3 and not (p.get_node("Sprite2D") as Sprite2D).visible
+	print("INFO | T18 objetivo %s estado=%d vida=%d en_arbol=%s" % [objetivo.id_enemigo, objetivo.estado, objetivo.vida, objetivo.is_inside_tree()])
+	var vida0: int = objetivo.vida
+	p._on_body_entered(objetivo)
+	await esperar(30)
+	ok("T18-proyectil", visible_ok and vida0 - objetivo.vida == dano_esperado and not is_instance_valid(p),
+		"visual procedural=%s, dano aplicado=%d (esperado %d), liberado tras impacto=%s" % [visible_ok, vida0 - objetivo.vida, dano_esperado, not is_instance_valid(p)])
+	nivel.queue_free()
+	igd.reiniciar_partida()
+	await esperar(10)
+
+
+func _rect_poligonos(n: Node) -> Rect2:
+	var r: Rect2 = Rect2()
+	var primero: bool = true
+	for h in n.get_children():
+		if h is Polygon2D and (h as Polygon2D).visible:
+			var pg: Polygon2D = h
+			for v in pg.polygon:
+				var g: Vector2 = pg.position + v * pg.scale
+				if primero:
+					r = Rect2(g, Vector2.ZERO)
+					primero = false
+				else:
+					r = r.expand(g)
+		var sub: Rect2 = _rect_poligonos(h)
+		if sub.size != Vector2.ZERO:
+			r = sub if primero else r.merge(sub)
+			primero = false
+	return r

@@ -162,6 +162,8 @@ static func marcar(nodo: Node, capa: int) -> void:
 
 
 static func _marcar_rec(nodo: Node, capa: int) -> void:
+	if nodo.has_meta(&"ascii_excluir"):
+		return # p. ej. el ambiente (niebla, plancton) que cuelga de la camara del jugador
 	var ci: CanvasItem = nodo as CanvasItem
 	if ci != null:
 		ci.visibility_layer |= capa
@@ -188,7 +190,7 @@ static func es_entidad(n: Node) -> bool:
 
 func _on_node_added(n: Node) -> void:
 	var ci: CanvasItem = n as CanvasItem
-	if ci == null:
+	if ci == null or n.has_meta(&"ascii_excluir"):
 		return
 	if es_entidad(n):
 		marcar(n, CAPA_ENTIDAD)

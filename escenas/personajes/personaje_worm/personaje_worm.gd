@@ -56,6 +56,7 @@ var forma: FormaStats.Forma = FormaStats.Forma.BASE
 var stats: FormaStats = FormaStats.crear(FormaStats.Forma.BASE)
 var cascaron_cercano: CascaronPickup = null # lo asigna el propio CascaronPickup
 var altar_cercano: Node = null # lo asigna AltarDescanso: con E se descansa en vez de soltar el cascaron
+var titere: TitereJugador      # apariencia procedural segun la forma (se crea en _ready)
 
 # Estado general
 var _muerto: bool = false
@@ -96,6 +97,15 @@ func _ready() -> void:
 	area_ataque.body_entered.connect(_on_ataque_golpeo)
 	area_ataque.monitoring = false
 	add_to_group("personajes")
+	# Apariencia procedural: el AnimatedSprite2D se conserva (su flip_h indica hacia donde mira)
+	# pero se oculta; lo que se ve es el titere de la forma actual.
+	titere = TitereJugador.new()
+	titere.name = "TitereJugador"
+	titere.position = Vector2(-2.0, 19.0)
+	titere.z_index = 10
+	add_child(titere)
+	if animacion != null:
+		animacion.visible = false
 	# Conserva la forma/esencia si el autoload ya las tenia (cambio de escena)
 	_aplicar_forma(InGameData.forma_actual, InGameData.esencia)
 
@@ -245,6 +255,8 @@ func _aplicar_forma(nueva: FormaStats.Forma, esencia_nueva: float) -> void:
 	var idx: int = int(nueva)
 	if idx < frames_por_forma.size() and frames_por_forma[idx] != null:
 		animacion.sprite_frames = frames_por_forma[idx]
+	if titere != null:
+		titere.construir(idx)
 
 
 func _interactuar() -> void:
@@ -283,7 +295,7 @@ func _soltar_cascaron(forma_a_soltar: FormaStats.Forma, esencia_guardada: float)
 	pickup.forma = forma_a_soltar
 	pickup.esencia_guardada = esencia_guardada # el cascaron conserva su mana
 	get_parent().add_child(pickup)
-	pickup.global_position = global_position
+	pickup.global_position = global_position + Vector2(-11.0, -10.0) # mismo apoyo que los del nivel
 
 
 # ---------- SALTO ----------
@@ -431,6 +443,7 @@ func damage_jugador(_body: Node2D) -> void:
 	InGameData.cambiar_vida(-DANO_ENEMIGO)
 	InGameData.personaje_hurt.emit()
 	Sonidos.reproducir(&"dano", -2.0)
+	EfectosCamara.sacudir(get_tree(), 2.5, 0.22)
 	cooldown_damage()
 	if InGameData.vida <= 0:
 		_muerto = true

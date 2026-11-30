@@ -14,6 +14,7 @@ const PICKUP: PackedScene = preload("res://escenas/objetos/cascaron_pickup/casca
 const POCION_VIDA: PackedScene = preload("res://escenas/objetos/consumible_vida/consumible_vida.tscn")
 const POCION_ESENCIA: PackedScene = preload("res://escenas/objetos/consumible_esencia/consumible_esencia.tscn")
 const ASCII: PackedScene = preload("res://escenas/efectos/ascii_post.tscn")
+const SHADER_ALGAS: Shader = preload("res://shaders/algas_vaiven.gdshader")
 const BURBUJAS: PackedScene = preload("res://escenas/efectos/burbujas_ambiente.tscn")
 const HUD: PackedScene = preload("res://escenas/ui/hud_ascii.tscn")
 
@@ -160,6 +161,25 @@ func _nueva_capa(z: int, con_colision: bool) -> TileMapLayer:
 	return capa
 
 
+func _separar_algas(datos: Dictionary) -> Dictionary:
+	var algas: Dictionary = {}
+	for c in datos.keys():
+		var t: int = int(datos[c])
+		if t == T.ALGA or t == T.ALGA_LARGA:
+			algas[c] = t
+	for c in algas.keys():
+		datos.erase(c)
+	return algas
+
+
+func _capa_algas(z: int) -> TileMapLayer:
+	var capa: TileMapLayer = _nueva_capa(z, false)
+	var mat: ShaderMaterial = ShaderMaterial.new()
+	mat.shader = SHADER_ALGAS
+	capa.material = mat
+	return capa
+
+
 func _volcar(capa: TileMapLayer, datos: Dictionary) -> void:
 	for c in datos.keys():
 		var celda: Vector2i = c
@@ -169,9 +189,14 @@ func _volcar(capa: TileMapLayer, datos: Dictionary) -> void:
 func _construir_geometria() -> void:
 	tileset = GeneradorTiles.crear_tileset(paleta)
 	_crear_fondo_lejano()
+	# Las algas van en capas propias con un shader que las mece (peticion 5)
+	var fondo_algas: Dictionary = _separar_algas(mapa.fondo)
+	var frente_algas: Dictionary = _separar_algas(mapa.frente)
 	_volcar(_nueva_capa(-5, false), mapa.fondo)
+	_volcar(_capa_algas(-5), fondo_algas)
 	_volcar(_nueva_capa(0, true), mapa.solidos)
 	_volcar(_nueva_capa(11, false), mapa.frente)
+	_volcar(_capa_algas(11), frente_algas)
 	# Borde brillante en la cara superior de todo lo pisable (peticion 2: caminos legibles)
 	var borde: BordePisable = BordePisable.new()
 	borde.name = "BordePisable"
@@ -306,6 +331,7 @@ func _crear_jugador(pie: Vector2) -> void:
 	camara.limit_right = ancho * TAM
 	camara.limit_bottom = alto * TAM
 	jugador.add_child(camara)
+	camara.add_child(EfectosCamara.new())
 	jugador.personaje_muerto.connect(_on_jugador_muerto)
 
 
@@ -313,35 +339,6 @@ func _crear_cascaron(pie: Vector2, forma: int) -> void:
 	var pick: CascaronPickup = PICKUP.instantiate() as CascaronPickup
 	pick.forma = forma as FormaStats.Forma
 	pick.position = Vector2(pie.x - 9.0, pie.y - 29.0)
-	var viejo: Node = pick.get_node_or_null("Sprite2D")
-	if viejo != null:
-		viejo.queue_free()
-	var colores: Array[Color] = [Color(0.8, 0.5, 0.35), Color(0.45, 0.8, 0.6), Color(0.95, 0.8, 0.35), Color(0.9, 0.5, 0.9)]
-	var col: Color = colores[clampi(forma, 0, 3)]
-	var visual: Node2D = Node2D.new()
-	visual.position = Vector2(9, 22)
-	visual.z_index = 4
-	pick.add_child(visual)
-	var cuerpo: Polygon2D = Polygon2D.new()
-	cuerpo.polygon = TitereMarino.pts([-11, 0, -9, -10, -3, -15, 3, -15, 9, -10, 11, 0, 6, 3, -6, 3])
-	cuerpo.color = col
-	visual.add_child(cuerpo)
-	var placa: Polygon2D = Polygon2D.new()
-	placa.polygon = TitereMarino.pts([-5, -4, -3, -11, 3, -11, 5, -4])
-	placa.color = col.lightened(0.45)
-	visual.add_child(placa)
-	for sx in [-1.0, 1.0]:
-		var pinza: Polygon2D = Polygon2D.new()
-		pinza.polygon = TitereMarino.pts([sx * 10, -5, sx * 16, -9, sx * 14, -2])
-		pinza.color = col.darkened(0.15)
-		visual.add_child(pinza)
-	var luz: PointLight2D = PointLight2D.new()
-	luz.texture = GeneradorTiles.textura_luz()
-	luz.color = col.lightened(0.3)
-	luz.energy = 1.1
-	luz.texture_scale = 1.5
-	luz.position = Vector2(0, -6)
-	visual.add_child(luz)
 	add_child(pick)
 
 
@@ -433,7 +430,13 @@ func _crear_ambiente() -> void:
 	if con_burbujas and camara != null:
 		var b: Node2D = BURBUJAS.instantiate() as Node2D
 		b.position = Vector2(0, 125)
+		b.set_meta(&"ascii_excluir", true)
 		camara.add_child(b)
+	if camara != null:
+		# Peticion 5: plancton, rayos de luz, niebla y bancos de peces lejanos (sigue a la camara)
+		var amb: AmbienteMarino = AmbienteMarino.new()
+		amb.configurar(estilo_fondo, tinte_ascii)
+		camara.add_child(amb)
 
 
 func _crear_capa_texto() -> void:
