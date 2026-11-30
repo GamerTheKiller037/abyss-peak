@@ -76,6 +76,7 @@ func _disenar(m: MapaNivel) -> void:
 	m.enemigo(30, 15, "cascaron_corrupto")
 	m.consumible(14, 15, false)
 	m.consumible(16, 15, true)
+	m.altar(64, 15)                        # altar antes del Rey Cascaron Corrupto
 	m.jefe(48, 15, "rey_cascaron")
 	m.portal(11, 15)
 

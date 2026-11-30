@@ -364,6 +364,7 @@ func recibir_dano(cantidad: int) -> void:
 
 func _morir() -> void:
 	estado = Estado.MUERTO
+	Sonidos.reproducir(&"muerte_enemigo", -3.0)
 	set_deferred("collision_layer", 0)
 	velocity = Vector2.ZERO
 	derrotado.emit(self)

@@ -44,6 +44,8 @@ var portal_nodo: PortalNivel
 var tiene_jefe: bool = false
 
 var _luces: Array[Dictionary] = []
+var _enemigos_comunes: Array[Dictionary] = [] # para reaparecerlos al descansar en un altar
+var _menu_pausa: MenuPausa
 var _t: float = 0.0
 var _punto_inicio: Vector2 = Vector2.ZERO
 var _etiqueta: Label
@@ -75,6 +77,7 @@ func _ready() -> void:
 	for e in mapa.entidades:
 		_crear_entidad(e)
 	_crear_ambiente()
+	_aplicar_punto_control()
 	_mostrar_mensaje("NIVEL %d  -  %s" % [indice_nivel, nombre_nivel], 3.5)
 
 
@@ -249,11 +252,23 @@ func _crear_entidad(e: Dictionary) -> void:
 			pocion.position = pie + Vector2(0, -TAM * 0.5)
 			add_child(pocion)
 		"enemigo", "jefe":
+			var es_jefe: bool = String(e["t"]) == "jefe"
+			if es_jefe and SaveGame.jefes_derrotados[clampi(indice_nivel, 0, 3)]:
+				return # ya lo venciste en esta partida
 			var enemigo: EnemigoMarino = CatalogoEnemigos.crear(String(e["id"]))
 			enemigo.position = pie
 			add_child(enemigo)
-			if String(e["t"]) == "jefe":
+			if es_jefe:
 				enemigo.derrotado.connect(_on_jefe_derrotado)
+			elif not (enemigo is MiniJefe):
+				enemigo.set_meta(&"comun", true)
+				_enemigos_comunes.append({"id": String(e["id"]), "pie": pie})
+		"altar":
+			var altar: AltarDescanso = AltarDescanso.new()
+			altar.position = pie
+			altar.z_index = 2
+			add_child(altar)
+			altar.descansado.connect(_on_descanso)
 		"antorcha":
 			_crear_antorcha(pie + Vector2(0, -TAM * 0.5), e["color"], float(e["energia"]), float(e["escala"]), true)
 		"luz":
@@ -261,7 +276,7 @@ func _crear_entidad(e: Dictionary) -> void:
 		"portal":
 			portal_nodo = PortalNivel.new()
 			portal_nodo.position = pie
-			portal_nodo.bloqueado = tiene_jefe
+			portal_nodo.bloqueado = tiene_jefe and not SaveGame.jefes_derrotados[clampi(indice_nivel, 0, 3)]
 			var sig: int = indice_nivel + 1
 			portal_nodo.ruta_siguiente = RUTAS_NIVELES[sig] if sig < RUTAS_NIVELES.size() else ""
 			add_child(portal_nodo)
@@ -412,6 +427,9 @@ func _crear_ambiente() -> void:
 	ascii.tinte = tinte_ascii
 	add_child(ascii)
 	add_child(HUD.instantiate())
+	_menu_pausa = MenuPausa.new()
+	add_child(_menu_pausa)
+	Sonidos.musica_zona(indice_nivel)
 	if con_burbujas and camara != null:
 		var b: Node2D = BURBUJAS.instantiate() as Node2D
 		b.position = Vector2(0, 125)
@@ -454,14 +472,52 @@ func _mostrar_mensaje(texto: String, duracion: float) -> void:
 func _on_jefe_derrotado(_enemigo: EnemigoMarino) -> void:
 	if portal_nodo != null:
 		portal_nodo.desbloquear()
+	SaveGame.jefe_derrotado(indice_nivel)
 	_mostrar_mensaje("El portal se ha abierto", 4.0)
 
 
 func _on_jugador_muerto() -> void:
 	_mostrar_mensaje("Tu cascaron se ha roto...", 3.0)
 	await get_tree().create_timer(1.6).timeout
-	InGameData.reiniciar_partida()
+	# Reaparece en el ultimo punto de control (entrada del nivel o ultimo altar) con la forma de ese momento
+	if SaveGame.punto.is_empty() or int(SaveGame.punto.get("nivel", -1)) != indice_nivel:
+		SaveGame.marcar_punto(indice_nivel, null)
+	SaveGame.aplicar_punto_a_datos()
 	get_tree().reload_current_scene()
+
+
+# ---------- Guardado / puntos de control ----------
+
+func _aplicar_punto_control() -> void:
+	var p: Dictionary = SaveGame.punto
+	if not p.is_empty() and int(p.get("nivel", -1)) == indice_nivel:
+		# Recarga tras morir o partida cargada: aparece en el altar donde descanso
+		var pos: Variant = p.get("pos", null)
+		if pos is Vector2 and jugador != null:
+			jugador.global_position = pos
+			_punto_inicio = pos
+	else:
+		# Entrada nueva al nivel: autoguardado
+		SaveGame.marcar_punto(indice_nivel, null)
+
+
+func _on_descanso(altar: AltarDescanso) -> void:
+	var pos: Vector2 = altar.global_position + Vector2(0, -19.5)
+	_punto_inicio = pos
+	SaveGame.marcar_punto(indice_nivel, pos)
+	_reaparecer_enemigos()
+	_mostrar_mensaje("Descansas junto al altar. Vida restaurada y partida guardada.", 3.5)
+
+
+func _reaparecer_enemigos() -> void:
+	for n in get_children():
+		if n is EnemigoMarino and n.has_meta(&"comun"):
+			n.queue_free()
+	for d in _enemigos_comunes:
+		var enemigo: EnemigoMarino = CatalogoEnemigos.crear(String(d["id"]))
+		enemigo.position = d["pie"]
+		enemigo.set_meta(&"comun", true)
+		add_child(enemigo)
 
 
 func _process(delta: float) -> void:

@@ -12,6 +12,15 @@ func _ascii(nivel: Node, on: bool) -> void:
 			for h in n.get_children(): if h is CanvasItem: h.visible = on
 
 func _run() -> void:
+	var menu: Node = (load("res://escenas/ui/menu_principal.tscn") as PackedScene).instantiate()
+	get_tree().root.add_child(menu)
+	for k in 90: await get_tree().process_frame
+	get_viewport().get_texture().get_image().save_png(salida + "menu.png")
+	menu._abrir_opciones()
+	for k in 5: await get_tree().process_frame
+	get_viewport().get_texture().get_image().save_png(salida + "menu_opciones.png")
+	menu.queue_free()
+	for k in 5: await get_tree().process_frame
 	var i: int = 0
 	for ruta in NivelBase.RUTAS_NIVELES:
 		var nivel: NivelBase = (load(ruta) as PackedScene).instantiate() as NivelBase
@@ -26,6 +35,8 @@ func _run() -> void:
 		var dt: float = float(Time.get_ticks_usec() - t0) / 1e6
 		print("FPS | %s | ascii on | %.1f fps (lavapipe/CPU)" % [nivel.nombre_nivel, frames / dt])
 		get_viewport().get_texture().get_image().save_png(salida + "nivel%d_ascii.png" % i)
+		for sv in nivel.find_children("Mascara*", "SubViewport", true, false):
+			(sv as SubViewport).get_texture().get_image().save_png(salida + "nivel%d_%s.png" % [i, sv.name])
 		_ascii(nivel, false)
 		for k in 5: await get_tree().process_frame
 		t0 = Time.get_ticks_usec()

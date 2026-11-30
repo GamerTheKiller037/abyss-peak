@@ -150,6 +150,11 @@ func luz(x: int, y: int, color: Color, energia: float = 1.0, escala: float = 3.0
 	_ent("luz", x, y, {"color": color, "energia": energia, "escala": escala})
 
 
+## Punto de descanso (altar / geiser): cura, guarda y reaparecen los enemigos comunes.
+func altar(x: int, y: int) -> void:
+	_ent("altar", x, y)
+
+
 func portal(x: int, y: int) -> void:
 	_ent("portal", x, y)
 

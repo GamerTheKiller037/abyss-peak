@@ -71,8 +71,10 @@ func _on_body_entered(body: Node2D) -> void:
 
 
 func _viajar() -> void:
+	Sonidos.reproducir(&"portal", -2.0, 0.0)
 	if ruta_siguiente == "":
-		InGameData.reiniciar_partida() # fin del juego: vuelve al principio
-		get_tree().change_scene_to_file(NivelBase.RUTAS_NIVELES[0])
+		# Fin del juego: vuelve al menu principal (la partida queda guardada en el ultimo nivel)
+		InGameData.reiniciar_partida()
+		get_tree().change_scene_to_file("res://escenas/ui/menu_principal.tscn")
 	else:
 		get_tree().change_scene_to_file(ruta_siguiente)

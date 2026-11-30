@@ -29,4 +29,5 @@ func _on_body_entered(body: Node2D) -> void:
 			InGameData.recuperar_esencia(float(cantidad))
 			InGameData.updateUI.emit()
 
+	Sonidos.reproducir(&"recoger", -4.0)
 	queue_free()

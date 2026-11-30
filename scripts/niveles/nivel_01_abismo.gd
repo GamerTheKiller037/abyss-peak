@@ -33,6 +33,8 @@ func _disenar(m: MapaNivel) -> void:
 	m.vaciar(3, 10, 5, 50)    # caida directa hasta la camara A (atajo)
 	m.vaciar(54, 31, 8, 5)    # secreto 1
 	m.pared_falsa(54, 31, 1, 5)
+	m.vaciar(52, 40, 4, 8)    # D: pozo hacia la Fosa del Colosal (opcional)
+	m.vaciar(52, 44, 26, 10)  # D: Fosa del Colosal, sala de minijefe (suelo y=54)
 	m.vaciar(80, 6, 6, 6)     # secreto 2
 	m.pared_falsa(80, 6, 1, 6)
 
@@ -51,6 +53,9 @@ func _disenar(m: MapaNivel) -> void:
 	m.plataforma(33, 35, 5)
 	var p2: Array[Vector2i] = m.escalera_zigzag(48, 53, 40, 14, 2, 3)
 	m.plataforma(48, 12, 7)   # piso delgado sobre el pozo: la sala del jefe queda continua
+	# Repisas para volver a subir desde la Fosa del Colosal
+	for k in 6:   # cada 2 bloques (el Cascaron 1 salta ~2.9)
+		m.plataforma(54 if k % 2 == 0 else 52, 52 - k * 2, 2)
 
 	for c in [Vector2i(18, 29), Vector2i(34, 29), Vector2i(44, 29), Vector2i(60, 4), Vector2i(40, 1), Vector2i(70, 1)]:
 		m.poner(c.x, c.y, T.CRISTAL)
@@ -84,6 +89,12 @@ func _disenar(m: MapaNivel) -> void:
 	m.enemigo(40, 11, "cazador_fosa")
 	m.enemigo(68, 11, "cazador_fosa")
 	m.enemigo(45, 6, "pez_linterna")
+	m.altar(12, 39)                        # altar en la gran sala oscura
+	m.altar(32, 11)                        # altar antes de la Reina Anemona
+	m.enemigo(68, 53, "colosal_tiburon")   # minijefe de la Fosa del Colosal
+	m.consumible(75, 53, true)
+	m.consumible(76, 53, false)
+	m.luz(64, 47, Color(0.7, 0.35, 1.0), 1.0, 3.5)
 	m.jefe(62, 6, "reina_anemona")
 	m.portal(76, 11)
 

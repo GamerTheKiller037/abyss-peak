@@ -11,13 +11,16 @@ config_version=5
 [application]
 
 config/name="Abyss Peak"
-run/main_scene="res://escenas/niveles/nivel_00_tutorial.tscn"
+run/main_scene="res://escenas/ui/menu_principal.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 config/icon="res://icon.svg"
 
 [autoload]
 
 InGameData="*uid://cgxkemx83y6ye"
+Ajustes="*res://scripts/ajustes.gd"
+SaveGame="*res://scripts/save_game.gd"
+Sonidos="*res://scripts/sonidos.gd"
 
 [display]
 

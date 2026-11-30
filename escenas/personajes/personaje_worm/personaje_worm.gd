@@ -55,6 +55,7 @@ const COL_WALL_RIGHT: Vector2 = Vector2(2.0, 14.0)
 var forma: FormaStats.Forma = FormaStats.Forma.BASE
 var stats: FormaStats = FormaStats.crear(FormaStats.Forma.BASE)
 var cascaron_cercano: CascaronPickup = null # lo asigna el propio CascaronPickup
+var altar_cercano: Node = null # lo asigna AltarDescanso: con E se descansa en vez de soltar el cascaron
 
 # Estado general
 var _muerto: bool = false
@@ -249,6 +250,8 @@ func _aplicar_forma(nueva: FormaStats.Forma, esencia_nueva: float) -> void:
 func _interactuar() -> void:
 	if dashing or atacando:
 		return
+	if altar_cercano != null and cascaron_cercano == null:
+		return # el altar se encarga de la E
 
 	if cascaron_cercano != null:
 		# Recoger. Si ya llevamos uno, intercambia: el actual queda en el suelo.
@@ -262,6 +265,7 @@ func _interactuar() -> void:
 
 		pickup.queue_free()
 		cascaron_cercano = null
+		Sonidos.reproducir(&"cascaron")
 		if anterior != FormaStats.Forma.BASE:
 			_soltar_cascaron(anterior, esencia_anterior)
 		_aplicar_forma(nueva, esencia_nueva)
@@ -291,10 +295,12 @@ func _intentar_salto() -> void:
 		velocity.y = stats.velocidad_salto
 		floor_coyote = false
 		_timer_coyote_suelo = 0.0
+		Sonidos.reproducir(&"salto", -6.0)
 	elif can_double_jump and stats.doble_salto:
 		velocity.y = stats.velocidad_salto
 		can_double_jump = false
 		doble_salto_animacion = true
+		Sonidos.reproducir(&"salto", -6.0, 0.02)
 		if direccion != 0.0:
 			velocity.x = direccion * stats.velocidad
 
@@ -324,6 +330,7 @@ func release_wall() -> void:
 
 
 func saltar_desde_pared() -> void:
+	Sonidos.reproducir(&"salto", -6.0)
 	velocity.y = stats.velocidad_salto
 	velocity.x = -direccion_pared * (stats.velocidad * 2.0)
 	saltar_pared = true
@@ -349,6 +356,7 @@ func start_dash() -> void:
 	dashing = true
 	gravedad_on = false
 	InGameData.can_dash = false
+	Sonidos.reproducir(&"dash", -4.0)
 	await get_tree().create_timer(stats.dash_time).timeout
 	dashing = false
 	gravedad_on = not pegado_pared
@@ -382,6 +390,7 @@ func _ejecutar_ataque(dir: Vector2) -> void:
 	area_ataque.position = centro_cuerpo + dir * DISTANCIA_ATAQUE
 	area_ataque.rotation = dir.angle()
 	area_ataque.set_deferred("monitoring", true)
+	Sonidos.reproducir(&"golpe", -8.0)
 
 	await get_tree().create_timer(DURACION_ATAQUE).timeout
 	area_ataque.set_deferred("monitoring", false)
@@ -394,6 +403,7 @@ func _ejecutar_ataque(dir: Vector2) -> void:
 func _on_ataque_golpeo(body: Node2D) -> void:
 	if body.has_method("recibir_dano"):
 		body.call("recibir_dano", stats.dano_ataque)
+		Sonidos.reproducir(&"impacto", -3.0)
 
 
 func _intentar_magia() -> void:
@@ -405,6 +415,7 @@ func _intentar_magia() -> void:
 	InGameData.gastar_estamina(COSTO_MAGIA_ESTAMINA)
 
 	var dir: Vector2 = _obtener_direccion_ataque()
+	Sonidos.reproducir(&"magia", -4.0)
 	var proyectil: ProyectilOscuro = proyectil_oscuro_escena.instantiate() as ProyectilOscuro
 	proyectil.direccion = dir
 	proyectil.dano = stats.dano_magia
@@ -419,6 +430,7 @@ func damage_jugador(_body: Node2D) -> void:
 		return
 	InGameData.cambiar_vida(-DANO_ENEMIGO)
 	InGameData.personaje_hurt.emit()
+	Sonidos.reproducir(&"dano", -2.0)
 	cooldown_damage()
 	if InGameData.vida <= 0:
 		_muerto = true

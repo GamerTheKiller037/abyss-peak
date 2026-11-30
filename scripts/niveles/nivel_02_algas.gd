@@ -73,7 +73,7 @@ func _disenar(m: MapaNivel) -> void:
 	m.enemigo(32, 69, "lancero_sargazo")
 	m.enemigo(43, 67, "calamar_saltador")
 	m.enemigo(50, 65, "lancero_sargazo")
-	m.enemigo(58, 65, "tortuga_acorazada")
+	m.enemigo(59, 65, "barbaro_sargazo")   # minijefe que custodia el Cascaron 2
 	m.enemigo(71, 57, "lancero_sargazo")
 	m.enemigo(40, 60, "medusa_votiva")
 	m.consumible(28, 71, false)
@@ -85,6 +85,8 @@ func _disenar(m: MapaNivel) -> void:
 	m.enemigo(45, 9, "calamar_saltador")
 	m.consumible(57, 13, false)
 	m.consumible(69, 17, true)
+	m.altar(81, 51)                        # altar al pie de la chimenea
+	m.altar(39, 7)                         # altar antes del Guardian del Kelp
 	m.jefe(24, 9, "guardian_kelp")
 	m.portal(10, 9)
 

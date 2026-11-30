@@ -30,6 +30,7 @@ func _disenar(m: MapaNivel) -> void:
 	m.vaciar(52, 14, 19, 40)  # torre vertical (x 52..70)
 	m.vaciar(30, 4, 42, 10)   # sala del guardian (suelo en y=14)
 	m.vaciar(46, 26, 6, 5)    # alcoba de descanso
+	m.vaciar(30, 21, 16, 10)  # capilla del Sacerdote Abisal (minijefe opcional, suelo en y=31)
 
 	# Obstaculos de aprendizaje (1 bloque = parasito; 2 bloques = hace falta el cascaron)
 	m.rellenar(12, 53, 9, 1, T.LADRILLO)
@@ -84,6 +85,11 @@ func _disenar(m: MapaNivel) -> void:
 	m.consumible(48, 30, false)
 	m.consumible(49, 30, true)
 
+	m.altar(47, 30)                      # altar de descanso en la alcoba
+	m.enemigo(36, 30, "sacerdote_abisal") # minijefe opcional de la capilla
+	m.consumible(31, 30, true)
+	m.consumible(32, 30, false)
+	m.antorcha(38, 24, Color(0.7, 0.5, 1.0), 1.0, 3.5)
 	m.jefe(42, 13, "guardian_hundido")
 	m.portal(33, 13)
 

@@ -127,6 +127,9 @@ func _sincronizar() -> void:
 func alternar() -> void:
 	activo_global = not activo_global
 	pantalla.visible = activo_global
+	var ajustes: Node = get_node_or_null("/root/Ajustes")
+	if ajustes != null:
+		ajustes.call("sincronizar_ascii")
 
 
 func _unhandled_key_input(event: InputEvent) -> void:

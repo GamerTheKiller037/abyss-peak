@@ -118,6 +118,7 @@ func _correr() -> void:
 		igd.reiniciar_partida()
 		await esperar(60)
 
+	await _pruebas_beta()
 	print("=== RESUMEN: %d pruebas, %d fallos ===" % [resultados.size(), fallos])
 	get_tree().quit(0)
 
@@ -125,3 +126,135 @@ func _contar(n: Node) -> int:
 	var c: int = 1
 	for h in n.get_children(): c += _contar(h)
 	return c
+
+
+# ---------- Pruebas de las funciones nuevas (Beta) ----------
+
+func _pruebas_beta() -> void:
+	var igd: Node = get_node("/root/InGameData")
+	var sg: Node = get_node("/root/SaveGame")
+	# T10 guardado en disco y lectura del resumen
+	var espacio_previo: int = sg.espacio
+	sg.espacio = 2
+	igd.reiniciar_partida()
+	igd.aplicar_forma(2, FormaStats.crear(2), 40.0)
+	sg.jefes_derrotados.assign([true, false, false, false])
+	sg.marcar_punto(1, Vector2(123, 456))
+	var d: Dictionary = sg.resumen(2)
+	ok("T10-guardar", d.get("nivel", -1) == 1 and int(d.get("forma", -1)) == 2 and is_equal_approx(float(d.get("esencia", 0)), 40.0) and (d.get("jefes", []) as Array)[0] == true,
+		"espacio 3 guardado: nivel=%s forma=%s esencia=%s pos=%s" % [d.get("nivel"), d.get("forma"), d.get("esencia"), d.get("pos")])
+	igd.reiniciar_partida()
+	sg.aplicar_punto_a_datos()
+	ok("T10-restaurar", igd.forma_actual == 2 and is_equal_approx(igd.esencia, 40.0) and igd.vida == igd.vida_max, "aplicar_punto_a_datos: forma=%d esencia=%.0f vida=%d/%d" % [igd.forma_actual, igd.esencia, igd.vida, igd.vida_max])
+	sg.borrar(2)
+	ok("T10-borrar", not sg.existe(2), "el espacio se puede borrar")
+	sg.espacio = espacio_previo
+	sg.jefes_derrotados.assign([false, false, false, false])
+	sg.punto = {}
+	igd.reiniciar_partida()
+
+	# T11 sonidos generados por codigo
+	var son: Node = get_node("/root/Sonidos")
+	var faltan: Array = []
+	for n in son.NOMBRES:
+		if son._efectos.get(n, null) == null: faltan.append(n)
+	ok("T11-sonidos", faltan.is_empty(), "%d efectos generados, faltan %s" % [son.NOMBRES.size(), str(faltan)])
+	var t0: int = Time.get_ticks_msec()
+	son.musica_zona(1)
+	ok("T11-musica", son._musica.stream != null, "musica ambiental generada en %d ms" % (Time.get_ticks_msec() - t0))
+	son.detener_musica()
+
+	# T12 minijefes por zona, altares y descanso
+	var esperado_mj: Array[int] = [2, 2, 2, 1]   # el nivel 3 tiene su 2o minijefe dentro de la arena de oleadas
+	for i in NivelBase.RUTAS_NIVELES.size():
+		var nivel: NivelBase = (load(NivelBase.RUTAS_NIVELES[i]) as PackedScene).instantiate() as NivelBase
+		get_tree().root.add_child(nivel)
+		await esperar(5)
+		var mj: int = 0
+		var comunes: int = 0
+		for en in get_tree().get_nodes_in_group("enemigos"):
+			if en.get_parent() != nivel: continue
+			if en is MiniJefe: mj += 1
+			elif en.has_meta(&"comun"): comunes += 1
+		var altares: Array = get_tree().get_nodes_in_group("altares")
+		ok("T12-minijefes-" + nivel.nombre_nivel, mj == esperado_mj[i], "minijefes en el mapa: %d (esperado %d), altares: %d" % [mj, esperado_mj[i], altares.size()])
+		ok("T12-pausa-" + nivel.nombre_nivel, nivel._menu_pausa != null and nivel._menu_pausa.is_inside_tree(), "menu de pausa creado")
+		if altares.size() > 0:
+			var altar: AltarDescanso = altares[0] as AltarDescanso
+			igd.cambiar_vida(-30)
+			nivel.jugador.global_position = altar.global_position + Vector2(0, -19.5)
+			await esperar(3)
+			# mata a un enemigo comun para comprobar que reaparece
+			for en in get_tree().get_nodes_in_group("enemigos"):
+				if en.has_meta(&"comun") and en.get_parent() == nivel:
+					en.recibir_dano(100000)
+					break
+			await esperar(50)
+			altar._jugador = nivel.jugador
+			altar.descansar()
+			await esperar(3)
+			var comunes2: int = 0
+			for en in get_tree().get_nodes_in_group("enemigos"):
+				if en.get_parent() == nivel and en.has_meta(&"comun") and not en.is_queued_for_deletion(): comunes2 += 1
+			var p: Dictionary = sg.punto
+			ok("T13-altar-" + nivel.nombre_nivel, igd.vida == igd.vida_max and p.get("pos") is Vector2 and int(p.get("nivel", -1)) == i and comunes2 == comunes,
+				"vida %d/%d, punto en %s, enemigos comunes %d -> %d" % [igd.vida, igd.vida_max, str(p.get("pos")), comunes, comunes2])
+		nivel.queue_free()
+		sg.punto = {}
+		igd.reiniciar_partida()
+		await esperar(30)
+
+	# T15 bot fisico: subir desde la Fosa del Colosal (nivel 1) con el Cascaron 1
+	var n1: NivelBase = (load(NivelBase.RUTAS_NIVELES[1]) as PackedScene).instantiate() as NivelBase
+	get_tree().root.add_child(n1)
+	await esperar(3)
+	for en in get_tree().get_nodes_in_group("enemigos"):
+		en.process_mode = Node.PROCESS_MODE_DISABLED
+	n1.jugador._aplicar_forma(1, 50.0)
+	# escalones: suelo de la fosa (y=54) -> repisas y=52..42 -> suelo de la sala B (y=40)
+	var pasos: Array[Vector2] = [Vector2(57, 54)]
+	for k in 6:
+		pasos.append(Vector2((55 if k % 2 == 0 else 53), 52 - k * 2))
+	pasos.append(Vector2(50, 40))
+	var logrados: int = 0
+	var pj: PersonajeWorm = n1.jugador
+	for k in range(pasos.size() - 1):
+		var desde: Vector2 = pasos[k]
+		var hasta: Vector2 = pasos[k + 1]
+		pj.global_position = Vector2(desde.x * 16.0, desde.y * 16.0 - 19.5)
+		pj.velocity = Vector2.ZERO
+		await esperar(12)
+		var dir: String = "izquierda" if hasta.x < desde.x else "derecha"
+		Input.action_press("saltar")
+		for f in 70:
+			if f > 4 and absf(pj.global_position.x - hasta.x * 16.0) > 4.0:
+				Input.action_press(dir)
+			else:
+				Input.action_release(dir)
+			if f == 22: Input.action_release("saltar")
+			await get_tree().physics_frame
+		Input.action_release(dir)
+		Input.action_release("saltar")
+		await esperar(10)
+		var pie_y: float = pj.global_position.y + 19.5
+		if pj.is_on_floor() and absf(pie_y - hasta.y * 16.0) < 3.0:
+			logrados += 1
+		else:
+			print("INFO | T15 paso %d fallo: pie_y=%.1f esperado=%.1f suelo=%s" % [k, pie_y, hasta.y * 16.0, pj.is_on_floor()])
+	ok("T15-fosa-colosal", logrados == pasos.size() - 1, "%d/%d saltos completados para salir de la fosa" % [logrados, pasos.size() - 1])
+	n1.queue_free()
+	sg.punto = {}
+	igd.reiniciar_partida()
+	await esperar(20)
+
+	# T14 menu principal
+	var menu: Node = (load("res://escenas/ui/menu_principal.tscn") as PackedScene).instantiate()
+	get_tree().root.add_child(menu)
+	await esperar(10)
+	ok("T14-menu", menu._principal != null and menu._principal.get_child_count() == 4 and menu._opciones != null, "menu con 4 botones y panel de opciones")
+	menu._abrir_espacios(true)
+	await esperar(2)
+	ok("T14-espacios", menu._lista_espacios.get_child_count() == 3, "se listan los 3 espacios de guardado")
+	menu.queue_free()
+	get_node("/root/Sonidos").detener_musica()
+	await esperar(5)
