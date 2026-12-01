@@ -89,6 +89,7 @@ cast={
 2d_physics/layer_4="Enemigos (damage)"
 2d_physics/layer_5="Ataque Jugador"
 2d_physics/layer_6="Jugador"
+2d_physics/layer_7="Barrera enemigos"
 
 [physics]
 

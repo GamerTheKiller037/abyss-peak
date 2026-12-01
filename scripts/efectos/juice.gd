@@ -211,3 +211,34 @@ static func fantasma(padre: Node, origen: CanvasItem, color: Color) -> void:
 	var tw: Tween = ci.create_tween()
 	tw.tween_property(ci, "modulate:a", 0.0, 0.28)
 	tw.tween_callback(ci.queue_free)
+
+
+## Tajo del ataque: media luna brillante que barre en la direccion del golpe y se desvanece.
+static func tajo(padre: Node, pos: Vector2, angulo: float, color: Color, radio: float = 20.0) -> void:
+	if padre == null:
+		return
+	var p: Polygon2D = Polygon2D.new()
+	var pts: PackedVector2Array = PackedVector2Array()
+	var n: int = 12
+	for i in n + 1:   # borde exterior
+		var a: float = lerpf(-1.1, 1.1, float(i) / n)
+		pts.append(Vector2(cos(a), sin(a)) * radio)
+	for i in range(n, -1, -1):   # borde interior (mas fino en las puntas)
+		var a2: float = lerpf(-1.1, 1.1, float(i) / n)
+		var grosor: float = 0.55 + 0.25 * absf(float(i) / n - 0.5) * 2.0
+		pts.append(Vector2(cos(a2), sin(a2)) * radio * grosor + Vector2(-radio * 0.25, 0))
+	p.polygon = pts
+	p.color = color
+	var m: CanvasItemMaterial = CanvasItemMaterial.new()
+	m.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	p.material = m
+	p.z_index = 11
+	padre.add_child(p)
+	p.global_position = pos
+	p.rotation = angulo - 0.5
+	p.scale = Vector2(0.6, 0.6)
+	var tw: Tween = p.create_tween().set_parallel(true)
+	tw.tween_property(p, "rotation", angulo + 0.35, 0.12).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	tw.tween_property(p, "scale", Vector2(1.1, 1.1), 0.12).set_ease(Tween.EASE_OUT)
+	tw.tween_property(p, "modulate:a", 0.0, 0.16).set_delay(0.04)
+	tw.chain().tween_callback(p.queue_free)

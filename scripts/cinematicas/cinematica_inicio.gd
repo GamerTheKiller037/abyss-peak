@@ -26,12 +26,18 @@ var _hacia: Vector2
 var _cascaron: CascaronPickup
 var _hechos: Dictionary = {}
 var _terminada: bool = false
+var _congelados: Array[Node] = []
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	var j: PersonajeWorm = nivel.jugador
 	j.bloqueado = true
+	# Los enemigos se quedan quietos mientras dura la cinematica (no se ven caminar de fondo)
+	for e in get_tree().get_nodes_in_group("enemigos"):
+		if e.process_mode != Node.PROCESS_MODE_DISABLED:
+			e.process_mode = Node.PROCESS_MODE_DISABLED
+			_congelados.append(e)
 	if j.animacion != null:
 		j.animacion.flip_h = false
 	if j.titere != null:
@@ -196,6 +202,7 @@ func _terminar() -> void:
 	_terminada = true
 	SaveGame.intro_vista = true
 	SaveGame.guardar()
+	_descongelar()
 	var j: PersonajeWorm = nivel.jugador
 	if j != null and is_instance_valid(j):
 		j.bloqueado = false
@@ -211,3 +218,14 @@ func _terminar() -> void:
 		_cam.queue_free()
 	nivel._mostrar_mensaje("E: poseer el cascaron de la entrada", 5.0)
 	queue_free()
+
+
+func _descongelar() -> void:
+	for e in _congelados:
+		if is_instance_valid(e):
+			e.process_mode = Node.PROCESS_MODE_INHERIT
+	_congelados.clear()
+
+
+func _exit_tree() -> void:
+	_descongelar()

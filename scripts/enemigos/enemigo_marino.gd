@@ -63,7 +63,7 @@ func _ready() -> void:
 
 	add_to_group("enemigos")
 	collision_layer = 8 # Enemigos (damage)
-	collision_mask = 1  # Suelo
+	collision_mask = 1 | PuertaNiebla.CAPA_BARRERA_ENEMIGOS  # Suelo + barrera de la niebla del jefe
 	if flotante:
 		motion_mode = CharacterBody2D.MOTION_MODE_FLOATING
 

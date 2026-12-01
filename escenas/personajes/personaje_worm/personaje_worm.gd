@@ -179,6 +179,10 @@ func _physics_process(delta: float) -> void:
 	# INVENTARIO: frascos (Q / R), objeto rapido (F) y cambiar objeto (Tab / rueda)
 	_actualizar_inventario(delta)
 
+	# BAJAR DE UNA PLATAFORMA DELGADA (S): se atraviesa hacia abajo
+	if Input.is_action_just_pressed("abajo") and is_on_floor() and not dashing and sobre_plataforma():
+		bajar_plataforma()
+
 	# SALTO
 	if Input.is_action_just_pressed("saltar") and not dashing:
 		_intentar_salto()
@@ -577,6 +581,7 @@ func _ejecutar_ataque(dir: Vector2) -> void:
 	area_ataque.rotation = dir.angle()
 	area_ataque.set_deferred("monitoring", true)
 	Sonidos.reproducir(&"golpe", -8.0)
+	Juice.tajo(get_parent(), global_position + centro_cuerpo + dir * 6.0, dir.angle(), Color(0.75, 0.95, 1.0, 0.7), DISTANCIA_ATAQUE * 0.9)
 
 	await get_tree().create_timer(DURACION_ATAQUE).timeout
 	area_ataque.set_deferred("monitoring", false)
@@ -600,6 +605,32 @@ func _on_ataque_golpeo(body: Node2D) -> void:
 
 
 const VEL_POGO: float = -260.0
+
+
+## true si lo que pisa ahora mismo es una plataforma delgada (las que se suben desde abajo).
+func sobre_plataforma() -> bool:
+	for i in get_slide_collision_count():
+		var col: KinematicCollision2D = get_slide_collision(i)
+		var capa: TileMapLayer = col.get_collider() as TileMapLayer
+		if capa == null or col.get_normal().y > -0.5:
+			continue
+		# (la capa agrupa la colision por cuadrantes: la celda se saca del punto de contacto)
+		var celda: Vector2i = capa.local_to_map(capa.to_local(col.get_position() + Vector2(0, 2)))
+		if capa.get_cell_atlas_coords(celda).x == GeneradorTiles.T.PLATAFORMA:
+			return true
+	return false
+
+
+## Atraviesa la plataforma: baja unos pixeles (la losa mide 4 px y solo bloquea desde arriba).
+func bajar_plataforma() -> void:
+	position.y += 6.0
+	velocity.y = maxf(velocity.y, 90.0)
+	was_on_floor = false
+	floor_coyote = false
+	Juice.polvo(get_parent(), global_position + Vector2(0, 14.0), 0.5)
+	if titere != null:
+		titere.scale = Vector2(0.85, 1.15)
+		create_tween().tween_property(titere, "scale", Vector2.ONE, 0.2)
 
 
 ## Rebote del golpe hacia abajo: impulso hacia arriba y recupera el doble salto y el dash.

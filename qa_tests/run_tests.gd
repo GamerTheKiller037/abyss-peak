@@ -144,6 +144,7 @@ func _correr() -> void:
 	await _pruebas_tramos()
 	await _pruebas_inventario()
 	await _pruebas_lore()
+	await _pruebas_detalles()
 	print("=== RESUMEN: %d pruebas, %d fallos ===" % [resultados.size(), fallos])
 	get_tree().quit(0)
 
@@ -704,6 +705,22 @@ func _pruebas_lore() -> void:
 	var sigue_dentro: bool = not niebla._jugador_fuera(pj)
 	ok("T29-niebla", fuera and dentro and sigue_dentro and not pj.bloqueado and niebla.collision_layer == 3,
 		"fuera=%s -> dentro=%s (y=%.0f, niebla y=%.0f), desde dentro no sale=%s, solida otra vez=%s" % [fuera, dentro, y_dentro, niebla.global_position.y, sigue_dentro, niebla.collision_layer == 3])
+	# T33 el jefe no sale por la niebla (barrera solo para enemigos) y aparece su barra de vida
+	var barrera: bool = false
+	for h in niebla.get_children():
+		if h is StaticBody2D and (h as StaticBody2D).collision_layer == PuertaNiebla.CAPA_BARRERA_ENEMIGOS: barrera = true
+	var jefe_n: EnemigoMarino = nivel._jefe
+	var mascara_ok: bool = jefe_n != null and (jefe_n.collision_mask & PuertaNiebla.CAPA_BARRERA_ENEMIGOS) != 0
+	var jugador_pasa: bool = (pj.collision_mask & PuertaNiebla.CAPA_BARRERA_ENEMIGOS) == 0
+	var barras: int = get_tree().get_nodes_in_group("barra_jefe").size()
+	ok("T33-jefe-encerrado", barrera and mascara_ok and jugador_pasa and barras == 1,
+		"barrera de niebla para enemigos=%s, el jefe la choca=%s, el jugador no=%s, barra de vida del jefe tras cruzar=%d" % [barrera, mascara_ok, jugador_pasa, barras])
+	# Red de seguridad: si el jefe cae muy abajo vuelve a su sitio
+	if jefe_n != null:
+		jefe_n.global_position = nivel._pie_jefe + Vector2(0, 400)
+		await esperar(3)
+		var volvio: bool = jefe_n.global_position.distance_to(nivel._pie_jefe) < 40.0
+		ok("T33-jefe-vuelve", volvio, "jefe empujado 400 px abajo -> vuelve a su sala=%s" % volvio)
 	nivel.queue_free()
 	await esperar(5)
 	# T30 borrar partida
@@ -726,11 +743,19 @@ func _pruebas_lore() -> void:
 		if h is CinematicaInicio: cine = h
 	var bloq: bool = n0.jugador.bloqueado
 	var hubo: bool = cine != null
+	var enemigos_quietos: bool = true
+	for e in get_tree().get_nodes_in_group("enemigos"):
+		if e.can_process(): enemigos_quietos = false
 	await get_tree().create_timer(5.0).timeout
 	var sin_tocar: bool = n0.jugador.bloqueado
 	await get_tree().create_timer(6.5).timeout
+	var enemigos_activos: bool = true
+	for e in get_tree().get_nodes_in_group("enemigos"):
+		if not e.can_process(): enemigos_activos = false
 	ok("T31-cinematica-inicio", hubo and bloq and sin_tocar and not n0.jugador.bloqueado and sg.intro_vista and not is_instance_valid(cine),
 		"cinematica=%s, jugador quieto durante ella=%s, al terminar se mueve=%s, marcada como vista=%s" % [hubo, bloq and sin_tocar, not n0.jugador.bloqueado, sg.intro_vista])
+	ok("T32-cinematica-enemigos-quietos", enemigos_quietos and enemigos_activos,
+		"durante la cinematica los enemigos estan congelados=%s; al terminar vuelven a moverse=%s" % [enemigos_quietos, enemigos_activos])
 	n0.queue_free()
 	await esperar(5)
 	var fin: Node = (load("res://escenas/cinematicas/final.tscn") as PackedScene).instantiate()
@@ -743,3 +768,49 @@ func _pruebas_lore() -> void:
 	await esperar(5)
 	inv.reiniciar()
 	igd.reiniciar_partida()
+
+
+## T34: con S se baja de una plataforma delgada; T35: el remanente huye mas rapido.
+func _pruebas_detalles() -> void:
+	var nivel: NivelBase = (load(NivelBase.RUTAS_NIVELES[0]) as PackedScene).instantiate() as NivelBase
+	get_tree().root.add_child(nivel)
+	await esperar(5)
+	var m: MapaNivel = nivel.mapa
+	var pj: PersonajeWorm = nivel.jugador
+	var celda: Vector2i = Vector2i(-1, -1)
+	for c in m.solidos.keys():
+		var p: Vector2i = c
+		if int(m.solidos[p]) != GeneradorTiles.T.PLATAFORMA or p.x < 20:
+			continue
+		var libre: bool = true
+		for dy in range(-3, 4):
+			if dy != 0 and m.solidos.has(p + Vector2i(0, dy)): libre = false
+			if m.solidos.has(p + Vector2i(1, dy)) and dy != 0: libre = false
+		if libre and m.solidos.has(p + Vector2i(1, 0)):
+			celda = p
+			break
+	var sobre: bool = false
+	var bajo: bool = false
+	var y0: float = 0.0
+	if celda.x >= 0:
+		pj.global_position = Vector2(celda.x * 16 + 16, celda.y * 16 - 19.5 - 1.0)
+		pj.velocity = Vector2.ZERO
+		await esperar(20)
+		sobre = pj.is_on_floor() and pj.sobre_plataforma()
+		y0 = pj.global_position.y
+		Input.action_press("abajo")
+		await esperar(2)
+		Input.action_release("abajo")
+		await get_tree().create_timer(0.35).timeout
+		bajo = pj.global_position.y > y0 + 12.0
+	ok("T34-bajar-plataforma", sobre and bajo,
+		"plataforma en %s: de pie sobre ella=%s; con S baja=%s (y %.0f -> %.0f)" % [celda, sobre, bajo, y0, pj.global_position.y])
+	nivel.queue_free()
+	await esperar(5)
+	var r: RemanenteLuz = RemanenteLuz.new()
+	r.configurar(100)
+	var v1: float = r.vel_huida
+	r.configurar(2000)
+	var v3: float = r.vel_huida
+	r.free()
+	ok("T35-remanente-rapido", v1 >= 15.0 and v3 >= 34.0, "velocidad de huida: pequeno %.0f, grande %.0f" % [v1, v3])

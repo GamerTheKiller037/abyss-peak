@@ -11,7 +11,7 @@ const CORREA: float = 72.0   # no se aleja mas que esto de donde caiste (no se p
 
 var cantidad: int = 100
 var golpes: int = 1
-var vel_huida: float = 12.0
+var vel_huida: float = 18.0
 var radio: float = 7.0
 var _origen: Vector2
 var _jugador: Node2D
@@ -27,15 +27,15 @@ func configurar(total: int) -> void:
 	cantidad = total
 	if total < 300:
 		golpes = 1
-		vel_huida = 10.0
+		vel_huida = 15.0
 		radio = 6.0
 	elif total < 1500:
 		golpes = 2
-		vel_huida = 16.0
+		vel_huida = 24.0
 		radio = 9.0
 	else:
 		golpes = 3
-		vel_huida = 23.0
+		vel_huida = 34.0
 		radio = 12.0
 
 

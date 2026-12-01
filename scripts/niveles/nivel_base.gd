@@ -69,6 +69,8 @@ var _menu_pausa: MenuPausa
 var _t: float = 0.0
 var _punto_inicio: Vector2 = Vector2.ZERO
 var _etiqueta: Label
+var _jefe: EnemigoMarino = null
+var _pie_jefe: Vector2 = Vector2.ZERO
 var _tween_texto: Tween
 
 
@@ -444,6 +446,8 @@ func _crear_entidad(e: Dictionary) -> void:
 			add_child(enemigo)
 			if es_jefe:
 				enemigo.derrotado.connect(_on_jefe_derrotado)
+				_jefe = enemigo
+				_pie_jefe = pie
 			elif not (enemigo is MiniJefe):
 				enemigo.set_meta(&"comun", true)
 				_enemigos_comunes.append({"id": String(e["id"]), "pie": pie})
@@ -666,6 +670,9 @@ func _on_jefe_derrotado(_enemigo: EnemigoMarino) -> void:
 func _on_niebla_atravesada() -> void:
 	EfectosCamara.sacudir(get_tree(), 1.5, 0.4)
 	Sonidos.reproducir(&"explosion", -14.0, 0.0)
+	# Al entrar a la sala aparece la barra de vida del jefe con su nombre
+	if _jefe != null and is_instance_valid(_jefe):
+		BarraJefe.mostrar(self, _jefe)
 
 
 func _on_jugador_muerto() -> void:
@@ -730,6 +737,7 @@ func _reaparecer_enemigos() -> void:
 func _process(delta: float) -> void:
 	_t += delta
 	_actualizar_cueva(delta)
+	_mirar_adelante(delta)
 	for d in _luces:
 		var luz: PointLight2D = d["luz"] as PointLight2D
 		if not is_instance_valid(luz):
@@ -741,12 +749,28 @@ func _process(delta: float) -> void:
 			llama.scale = Vector2(1.0 + 0.08 * sin(_t * 13.0 + f), 1.0 + 0.15 * sin(_t * 17.0 + f))
 
 
+## La camara se adelanta un poco hacia donde mira el jugador y baja al caer rapido
+## (se ve lo que viene, como en Hollow Knight).
+func _mirar_adelante(delta: float) -> void:
+	if camara == null or jugador == null or not is_instance_valid(jugador):
+		return
+	var objetivo: Vector2 = Vector2(-2.0 + jugador._mirada_x * 22.0, 6.0)
+	if jugador.velocity.y > 260.0 and not jugador.is_on_floor():
+		objetivo.y += 34.0
+	camara.position = camara.position.lerp(objetivo, clampf(delta * 1.8, 0.0, 1.0))
+
+
 func _physics_process(_delta: float) -> void:
 	# Si el jugador cae fuera del mapa, reaparece al inicio con un pequeno castigo
 	if jugador != null and jugador.global_position.y > float(alto * TAM) + 96.0:
 		jugador.global_position = _punto_inicio
 		jugador.velocity = Vector2.ZERO
 		InGameData.cambiar_vida(-10)
+	# Red de seguridad: si el jefe acaba muy por debajo de su sala (se cayo), vuelve a su sitio
+	if _jefe != null and is_instance_valid(_jefe) and _jefe.global_position.y > _pie_jefe.y + 160.0:
+		_jefe.global_position = _pie_jefe
+		_jefe.velocity = Vector2.ZERO
+		Juice.burbujas(self, _pie_jefe, 10)
 
 
 func _unhandled_key_input(event: InputEvent) -> void:

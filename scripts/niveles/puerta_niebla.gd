@@ -7,6 +7,9 @@ extends StaticBody2D
 
 signal atravesada
 
+## Capa 7 "Barrera enemigos": la tocan los enemigos (mascara) pero no el jugador.
+const CAPA_BARRERA_ENEMIGOS: int = 64
+
 ## Tamano en pixeles (la posicion del nodo es la esquina superior izquierda).
 var tam: Vector2 = Vector2(16, 64)
 ## Hacia donde queda el interior de la sala (unitario: (+-1,0) o (0,+-1)).
@@ -32,6 +35,18 @@ func _ready() -> void:
 	forma.shape = rect
 	forma.position = tam * 0.5
 	add_child(forma)
+	# Barrera solo para enemigos (capa 7): el jefe nunca sale de su sala, ni siquiera mientras
+	# el jugador cruza la niebla (entonces la colision normal se apaga un segundo).
+	var barrera: StaticBody2D = StaticBody2D.new()
+	barrera.collision_layer = CAPA_BARRERA_ENEMIGOS
+	barrera.collision_mask = 0
+	var fb: CollisionShape2D = CollisionShape2D.new()
+	var rb: RectangleShape2D = RectangleShape2D.new()
+	rb.size = tam
+	fb.shape = rb
+	fb.position = tam * 0.5
+	barrera.add_child(fb)
+	add_child(barrera)
 	# Zona para detectar al jugador a los lados
 	_zona = Area2D.new()
 	_zona.collision_layer = 0
