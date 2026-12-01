@@ -177,3 +177,14 @@ func corriente(x: int, y: int, w: int, h: int, fuerza: float = 1100.0) -> void:
 ## recompensa: Array[Dictionary] de entidades que aparecen al terminar.
 func arena(x: int, y: int, w: int, h: int, oleadas: Array, barreras: Array[Rect2i], recompensa: Array[Dictionary] = []) -> void:
 	_ent("arena", x, y, {"w": w, "h": h, "oleadas": oleadas, "barreras": barreras, "recompensa": recompensa})
+
+
+## Mercader del nivel (vende frascos y objetos por fragmentos de luz).
+func mercader(x: int, y: int) -> void:
+	_ent("mercader", x, y)
+
+
+## Puerta de niebla de la sala del jefe (rectangulo de celdas). dir = hacia donde queda el
+## INTERIOR de la sala (p. ej. Vector2i(-1, 0) si la sala esta a la izquierda).
+func niebla(x: int, y: int, w: int, h: int, dir: Vector2i) -> void:
+	_ent("niebla", x, y, {"w": w, "h": h, "dir": dir})

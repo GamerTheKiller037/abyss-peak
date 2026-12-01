@@ -8,8 +8,6 @@ extends CharacterBody2D
 
 signal derrotado(enemigo: EnemigoMarino)
 
-const POCION_VIDA: PackedScene = preload("res://escenas/objetos/consumible_vida/consumible_vida.tscn")
-const POCION_ESENCIA: PackedScene = preload("res://escenas/objetos/consumible_esencia/consumible_esencia.tscn")
 
 enum Estado { PATRULLA, AVISO, EMBISTE, ATAQUE, RECUPERA, MUERTO }
 
@@ -396,27 +394,7 @@ func _soltar_botin() -> void:
 	# Fragmentos de luz (la moneda): mas cuanto mas fuerte es el enemigo
 	var valor: int = int(datos["vida"]) * (3 if resistente else 1)
 	OrbeLuz.regar(get_parent(), _centro(), valor)
-	# Frascos y objetos (van al inventario al recogerlos). Menos frecuentes que las antiguas pociones.
-	var botin: Array[Dictionary] = []
-	var azar: float = randf()
-	if resistente:
-		botin = [{"t": Consumible.Tipo.VIDA}, {"t": Consumible.Tipo.ESENCIA},
-			{"t": Consumible.Tipo.OBJETO, "id": Inventario.ORDEN_OBJETOS.pick_random()}]
-	elif azar < 0.14:
-		botin = [{"t": Consumible.Tipo.VIDA}]
-	elif azar < 0.22:
-		botin = [{"t": Consumible.Tipo.ESENCIA}]
-	elif azar < 0.36:
-		botin = [{"t": Consumible.Tipo.OBJETO, "id": ["cuchillo_coral", "cuchillo_coral", "bomba_tinta", "alga_curativa", "perla_aliento"].pick_random()}]
-	var k: int = 0
-	for b in botin:
-		var escena: PackedScene = POCION_ESENCIA if b["t"] == Consumible.Tipo.ESENCIA else POCION_VIDA
-		var p: Consumible = escena.instantiate() as Consumible
-		p.tipo = b["t"]
-		p.id_objeto = String(b.get("id", "cuchillo_coral"))
-		get_parent().add_child.call_deferred(p)
-		p.set.call_deferred("global_position", _centro() + Vector2(float(k) * 14.0 - 7.0, -6.0))
-		k += 1
+	# Los enemigos ya NO sueltan frascos ni objetos: se compran al mercader de cada nivel.
 
 
 func _particulas_muerte() -> void:

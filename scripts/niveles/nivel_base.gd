@@ -42,6 +42,10 @@ var extender_nivel: bool = true
 var desplazamiento_x: int = 0
 ## Color de las antorchas de los tramos generados.
 var color_antorchas: Color = Color(1.0, 0.7, 0.35)
+## El UNICO cascaron del nivel (lore): espera en la sala de inicio. -1 = el del diseno original.
+var forma_cascaron_nivel: int = -1
+## Minijefe del nivel: se muda a una arena hacia el centro del nivel, lejos del jefe.
+var minijefe_nivel: String = ""
 
 var mapa: MapaNivel
 var tileset: TileSet
@@ -77,7 +81,8 @@ func _ready() -> void:
 	_disenar(mapa)
 	if extender_nivel:
 		# Peticion 1-dic: niveles 3 veces mas largos (2 tramos nuevos antes del diseno original)
-		var r: Dictionary = GeneradorTramos.extender(mapa, semilla, estilo_fondo, indice_nivel, color_antorchas)
+		var r: Dictionary = GeneradorTramos.extender(mapa, semilla, estilo_fondo, indice_nivel, color_antorchas,
+				forma_cascaron_nivel, minijefe_nivel)
 		mapa = r["mapa"]
 		desplazamiento_x = int(r["dx"])
 		ancho = mapa.ancho
@@ -92,7 +97,13 @@ func _ready() -> void:
 	_crear_ambiente()
 	_aplicar_punto_control()
 	_crear_remanente()
-	_mostrar_mensaje("NIVEL %d  -  %s" % [indice_nivel, nombre_nivel], 3.5)
+	if indice_nivel == 0 and not SaveGame.intro_vista and jugador != null:
+		# Partida nueva: cinematica del despertar (el mensaje del nivel sale al terminar)
+		var cine: CinematicaInicio = CinematicaInicio.new()
+		cine.nivel = self
+		add_child(cine)
+	else:
+		_mostrar_mensaje("NIVEL %d  -  %s" % [indice_nivel, nombre_nivel], 3.5)
 
 
 func _decorar() -> void:
@@ -336,6 +347,22 @@ func _crear_entidad(e: Dictionary) -> void:
 			add_child(cor)
 		"arena":
 			_crear_arena(e)
+		"mercader":
+			var merc: Mercader = Mercader.new()
+			merc.indice_nivel = indice_nivel
+			merc.position = pie
+			merc.z_index = 2
+			add_child(merc)
+		"niebla":
+			if tiene_jefe and not SaveGame.jefes_derrotados[clampi(indice_nivel, 0, 3)]:
+				var niebla: PuertaNiebla = PuertaNiebla.new()
+				var d: Vector2i = e["dir"]
+				niebla.dir = Vector2(d)
+				niebla.tam = Vector2(float(int(e["w"])) * TAM, float(int(e["h"])) * TAM)
+				niebla.position = Vector2(float(int(e["x"])) * TAM, float(int(e["y"])) * TAM)
+				niebla.z_index = 6
+				add_child(niebla)
+				niebla.atravesada.connect(_on_niebla_atravesada)
 
 
 func _crear_jugador(pie: Vector2) -> void:
@@ -495,10 +522,17 @@ func _mostrar_mensaje(texto: String, duracion: float) -> void:
 # ---------- Eventos ----------
 
 func _on_jefe_derrotado(_enemigo: EnemigoMarino) -> void:
+	for n in get_tree().get_nodes_in_group("puertas_niebla"):
+		(n as PuertaNiebla).disipar()
 	if portal_nodo != null:
 		portal_nodo.desbloquear()
 	SaveGame.jefe_derrotado(indice_nivel)
 	_mostrar_mensaje("El portal se ha abierto", 4.0)
+
+
+func _on_niebla_atravesada() -> void:
+	EfectosCamara.sacudir(get_tree(), 1.5, 0.4)
+	Sonidos.reproducir(&"explosion", -14.0, 0.0)
 
 
 func _on_jugador_muerto() -> void:

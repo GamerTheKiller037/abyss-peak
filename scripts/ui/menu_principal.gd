@@ -18,6 +18,8 @@ var _opciones: PanelOpciones
 var _cabecera: Array[Control] = []
 var _modo_nuevo: bool = true
 var _confirmar: int = -1
+var _borrar_pendiente: int = -1   # espacio que se va a borrar (pide confirmacion)
+var _boton_cargar: Button
 
 var _rayos: Array[Polygon2D] = []
 var _algas: Array[Line2D] = []
@@ -151,13 +153,14 @@ func _crear_ui() -> void:
 	_agregar_boton(_principal, "Nuevo juego", func() -> void: _abrir_espacios(true))
 	var cargar: Button = _agregar_boton(_principal, "Cargar partida", func() -> void: _abrir_espacios(false))
 	cargar.disabled = not hay_partidas
+	_boton_cargar = cargar
 	_agregar_boton(_principal, "Opciones", _abrir_opciones)
 	_agregar_boton(_principal, "Salir", func() -> void: get_tree().quit())
 
 	_espacios = PanelContainer.new()
 	_espacios.add_theme_stylebox_override("panel", MenuEstilo.caja())
 	_espacios.set_anchors_preset(Control.PRESET_CENTER)
-	_espacios.position = Vector2(-115, -45)
+	_espacios.position = Vector2(-146, -45)
 	_espacios.visible = false
 	_ui.add_child(_espacios)
 	var vb: VBoxContainer = VBoxContainer.new()
@@ -199,6 +202,7 @@ func _agregar_boton(padre: Control, texto: String, accion: Callable) -> Button:
 func _abrir_espacios(nuevo: bool) -> void:
 	_modo_nuevo = nuevo
 	_confirmar = -1
+	_borrar_pendiente = -1
 	_titulo_espacios.text = "NUEVO JUEGO" if nuevo else "CARGAR PARTIDA"
 	_principal.visible = false
 	_espacios.visible = true
@@ -209,6 +213,9 @@ func _abrir_espacios(nuevo: bool) -> void:
 func _refrescar_espacios() -> void:
 	for h in _lista_espacios.get_children():
 		h.queue_free()
+	if _borrar_pendiente >= 0:
+		_mostrar_confirmar_borrado(_borrar_pendiente)
+		return
 	var primero: Button = null
 	for i in SaveGame.NUM_ESPACIOS:
 		var d: Dictionary = SaveGame.resumen(i)
@@ -220,15 +227,82 @@ func _refrescar_espacios() -> void:
 				NOMBRES_FORMA[clampi(int(d.get("forma", 0)), 0, 3)], min_jugados]
 		if _confirmar == i:
 			texto = "Pulsa otra vez para SOBRESCRIBIR el espacio %d" % (i + 1)
+		var fila: HBoxContainer = HBoxContainer.new()
+		fila.add_theme_constant_override("separation", 3)
 		var b: Button = MenuEstilo.boton(texto, 8)
 		b.custom_minimum_size = Vector2(230, 18)
 		b.disabled = not _modo_nuevo and d.is_empty()
 		b.pressed.connect(_elegir_espacio.bind(i, d.is_empty()))
-		_lista_espacios.add_child(b)
+		fila.add_child(b)
+		# Boton para borrar la partida (pide confirmacion)
+		var borrar: Button = MenuEstilo.boton("Borrar", 8)
+		borrar.custom_minimum_size = Vector2(44, 18)
+		borrar.add_theme_color_override("font_color", Color(1.0, 0.55, 0.5))
+		borrar.add_theme_color_override("font_focus_color", Color(1.0, 0.7, 0.6))
+		borrar.add_theme_color_override("font_hover_color", Color(1.0, 0.7, 0.6))
+		borrar.disabled = d.is_empty()
+		borrar.focus_mode = Control.FOCUS_NONE if d.is_empty() else Control.FOCUS_ALL
+		borrar.pressed.connect(_pedir_borrado.bind(i))
+		fila.add_child(borrar)
+		_lista_espacios.add_child(fila)
 		if primero == null and not b.disabled:
 			primero = b
 	if primero != null:
 		primero.grab_focus.call_deferred()
+
+
+func _pedir_borrado(i: int) -> void:
+	Sonidos.reproducir(&"ui_aceptar", -4.0, 0.0)
+	_confirmar = -1
+	_borrar_pendiente = i
+	_refrescar_espacios()
+
+
+## Panel de confirmacion dentro de la lista de espacios: "Borrar" / "Cancelar" (Cancelar enfocado).
+func _mostrar_confirmar_borrado(i: int) -> void:
+	var aviso: Label = MenuEstilo.etiqueta("Borrar la partida del Espacio %d?" % (i + 1), 9)
+	aviso.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	aviso.custom_minimum_size = Vector2(277, 12)
+	aviso.add_theme_color_override("font_color", Color(1.0, 0.7, 0.6))
+	_lista_espacios.add_child(aviso)
+	var sub: Label = MenuEstilo.etiqueta("Se pierde para siempre. No se puede deshacer.", 7)
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sub.custom_minimum_size = Vector2(277, 10)
+	_lista_espacios.add_child(sub)
+	var fila: HBoxContainer = HBoxContainer.new()
+	fila.alignment = BoxContainer.ALIGNMENT_CENTER
+	fila.add_theme_constant_override("separation", 8)
+	var si: Button = MenuEstilo.boton("Borrar", 9)
+	si.custom_minimum_size = Vector2(90, 18)
+	si.add_theme_color_override("font_color", Color(1.0, 0.55, 0.5))
+	si.add_theme_color_override("font_focus_color", Color(1.0, 0.75, 0.65))
+	si.pressed.connect(_confirmar_borrado.bind(i))
+	fila.add_child(si)
+	var no: Button = MenuEstilo.boton("Cancelar", 9)
+	no.custom_minimum_size = Vector2(90, 18)
+	no.pressed.connect(_cancelar_borrado)
+	fila.add_child(no)
+	_lista_espacios.add_child(fila)
+	no.grab_focus.call_deferred()
+
+
+func _confirmar_borrado(i: int) -> void:
+	SaveGame.borrar(i)
+	Sonidos.reproducir(&"remanente", -6.0, 0.0)
+	_borrar_pendiente = -1
+	var hay_partidas: bool = SaveGame.existe(0) or SaveGame.existe(1) or SaveGame.existe(2)
+	if _boton_cargar != null:
+		_boton_cargar.disabled = not hay_partidas
+	if not _modo_nuevo and not hay_partidas:
+		_volver_principal()
+		return
+	_refrescar_espacios()
+
+
+func _cancelar_borrado() -> void:
+	Sonidos.reproducir(&"ui_aceptar", -6.0, 0.0)
+	_borrar_pendiente = -1
+	_refrescar_espacios()
 
 
 func _elegir_espacio(i: int, vacio: bool) -> void:
@@ -263,4 +337,7 @@ func _volver_principal() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel") and _espacios.visible:
 		get_viewport().set_input_as_handled()
-		_volver_principal()
+		if _borrar_pendiente >= 0:
+			_cancelar_borrado()
+		else:
+			_volver_principal()

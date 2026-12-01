@@ -7,6 +7,8 @@ extends NivelBase
 
 
 func _configurar() -> void:
+	forma_cascaron_nivel = FormaStats.Forma.CASCARON_1   # el unico cascaron del nivel (lore)
+	minijefe_nivel = "sacerdote_abisal"        # va en la arena del centro del nivel
 	nombre_nivel = "Refugio en Ruinas"
 	indice_nivel = 0
 	ancho = 80
@@ -90,6 +92,8 @@ func _disenar(m: MapaNivel) -> void:
 	m.consumible(31, 30, true)
 	m.consumible(32, 30, false)
 	m.antorcha(38, 24, Color(0.7, 0.5, 1.0), 1.0, 3.5)
+	# Sala del jefe: la boca de la torre queda cerrada por la niebla (se entra desde abajo)
+	m.niebla(52, 14, 19, 1, Vector2i(0, -1))
 	m.jefe(42, 13, "guardian_hundido")
 	m.portal(33, 13)
 
@@ -107,7 +111,6 @@ func _disenar(m: MapaNivel) -> void:
 
 	# --- Pistas ---
 	m.pista(4, 50, 10, 4, "A / D: moverse     Espacio: saltar     Clic derecho: dash")
-	m.pista(22, 50, 6, 4, "E: tomar el cascaron (lo controlas como una armadura).  Manten E: soltarlo")
 	m.pista(34, 50, 8, 4, "Clic izquierdo: espada (W / S cambian la direccion)     Shift: magia oscura")
 	m.pista(53, 50, 8, 4, "Sube por las plataformas. Los pisos delgados se atraviesan desde abajo.")
 	m.pista(52, 10, 4, 4, "Derrota al Guardian Hundido para abrir el portal.")

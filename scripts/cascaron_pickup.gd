@@ -15,6 +15,7 @@ var _t: float = 0.0
 
 
 func _ready() -> void:
+	add_to_group("cascarones")
 	body_entered.connect(_on_body_entered)
 	body_exited.connect(_on_body_exited)
 	_mostrar_etiqueta(false)

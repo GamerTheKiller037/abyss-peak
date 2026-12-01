@@ -6,6 +6,8 @@ extends NivelBase
 
 
 func _configurar() -> void:
+	forma_cascaron_nivel = FormaStats.Forma.CASCARON_2   # el unico cascaron del nivel (lore)
+	minijefe_nivel = "barbaro_sargazo"        # va en la arena del centro del nivel
 	nombre_nivel = "Bosque de Algas"
 	indice_nivel = 2
 	ancho = 96
@@ -88,6 +90,11 @@ func _disenar(m: MapaNivel) -> void:
 	m.consumible(69, 17, true)
 	m.altar(81, 51)                        # altar al pie de la chimenea
 	m.altar(39, 7)                         # altar antes del Guardian del Kelp
+	# Sala del jefe: se cierra la plataforma del guardian (muro y relleno por debajo a la
+	# izquierda) y se entra por la niebla junto al altar de la repisa
+	m.rellenar(2, 10, 6, 3, T.MUSGO)
+	m.rellenar(37, 2, 1, 4, T.MUSGO)
+	m.niebla(37, 6, 1, 4, Vector2i(-1, 0))
 	m.jefe(24, 9, "guardian_kelp")
 	m.portal(10, 9)
 
@@ -103,6 +110,5 @@ func _disenar(m: MapaNivel) -> void:
 
 	# --- Pistas ---
 	m.pista(4, 70, 8, 6, "Bosque de Algas: plataformas finas. Mantener Espacio salta mas alto.")
-	m.pista(53, 62, 8, 4, "Cascaron 2: doble salto (Espacio en el aire) y pegarse a las paredes (hacia el muro).")
 	m.pista(78, 48, 6, 6, "Chimenea: pegate a un muro y salta (Espacio) hacia el otro. Gasta estamina.")
 	m.pista(66, 46, 6, 4, "Las corrientes de agua te empujan hacia arriba.")

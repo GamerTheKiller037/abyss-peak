@@ -114,17 +114,27 @@ func _correr() -> void:
 		await esperar(600)
 		var vivo: bool = nivel.jugador != null and is_instance_valid(nivel.jugador)
 		ok("T08-" + nivel.nombre_nivel, tiene_pj and vivo and sellado and n_enem > 0, "carga %d ms, %d enemigos, %d nodos, portal sellado=%s, vida jugador tras 10 s=%d" % [t_carga, n_enem, _contar(nivel), sellado, igd.vida])
+		var id_jefe: String = ""
+		for e in nivel.mapa.entidades:
+			if String(e["t"]) == "jefe": id_jefe = String(e["id"])
 		var jefe: EnemigoMarino = null
 		for en in get_tree().get_nodes_in_group("enemigos"):
-			if en is MiniJefe and en.get_parent() == nivel and en.estado != EnemigoMarino.Estado.MUERTO: jefe = en
+			if en is MiniJefe and en.get_parent() == nivel and en.estado != EnemigoMarino.Estado.MUERTO and en.id_enemigo == id_jefe: jefe = en
+		var nieblas: int = get_tree().get_nodes_in_group("puertas_niebla").size()
 		var n_jefes: int = 0
 		for en in get_tree().get_nodes_in_group("enemigos"):
 			if en is MiniJefe: n_jefes += 1
 		print("INFO | %s | minijefes en escena: %d" % [nivel.nombre_nivel, n_jefes])
 		if jefe != null and nivel.portal_nodo != null:
+			var nombre_jefe: String = jefe.id_enemigo
 			jefe.recibir_dano(100000)
 			await esperar(2)
-			ok("T09-portal-" + nivel.nombre_nivel, not nivel.portal_nodo.bloqueado, "al morir '%s' el portal se abre" % jefe.id_enemigo)
+			await esperar(150)
+			var nieblas_despues: int = 0
+			for n in get_tree().get_nodes_in_group("puertas_niebla"):
+				if is_instance_valid(n) and not n.is_queued_for_deletion(): nieblas_despues += 1
+			ok("T09-portal-" + nivel.nombre_nivel, not nivel.portal_nodo.bloqueado and nieblas == 1 and nieblas_despues == 0,
+				"al morir '%s' el portal se abre y la niebla (%d) se disipa (quedan %d)" % [nombre_jefe, nieblas, nieblas_despues])
 		nivel.queue_free()
 		igd.reiniciar_partida()
 		await esperar(60)
@@ -133,6 +143,7 @@ func _correr() -> void:
 	await _pruebas_pulido()
 	await _pruebas_tramos()
 	await _pruebas_inventario()
+	await _pruebas_lore()
 	print("=== RESUMEN: %d pruebas, %d fallos ===" % [resultados.size(), fallos])
 	get_tree().quit(0)
 
@@ -188,7 +199,7 @@ func _pruebas_beta() -> void:
 	son.detener_musica()
 
 	# T12 minijefes por zona, altares y descanso
-	var esperado_mj: Array[int] = [2, 2, 2, 1]   # el nivel 3 tiene su 2o minijefe dentro de la arena de oleadas
+	var esperado_mj: Array[int] = [2, 2, 2, 2]   # jefe + el minijefe de la arena del centro
 	for i in NivelBase.RUTAS_NIVELES.size():
 		var nivel: NivelBase = (load(NivelBase.RUTAS_NIVELES[i]) as PackedScene).instantiate() as NivelBase
 		get_tree().root.add_child(nivel)
@@ -544,3 +555,191 @@ func _pruebas_inventario() -> void:
 	inv.reiniciar()
 	igd.reiniciar_partida()
 	await esperar(10)
+
+
+## T24-T31: posesion, un cascaron por nivel, mercader, descanso con fundido, niebla del jefe,
+## borrar partida y cinematicas.
+func _pruebas_lore() -> void:
+	var igd: Node = get_node("/root/InGameData")
+	var inv: Node = get_node("/root/Inventario")
+	var sg: Node = get_node("/root/SaveGame")
+	inv.reiniciar()
+	igd.reiniciar_partida()
+	# T25 reglas del mapa en los 4 niveles
+	for i in NivelBase.RUTAS_NIVELES.size():
+		var n: NivelBase = (load(NivelBase.RUTAS_NIVELES[i]) as PackedScene).instantiate() as NivelBase
+		n.set_process(false)
+		get_tree().root.add_child(n)
+		await esperar(2)
+		var cuenta: Dictionary = {}
+		var vida: int = 0
+		var esencia: int = 0
+		var casc_recompensa: int = 0
+		for e in n.mapa.entidades:
+			var t: String = String(e["t"])
+			cuenta[t] = int(cuenta.get(t, 0)) + 1
+			if t == "consumible":
+				if bool(e["esencia"]): esencia += 1
+				else: vida += 1
+			if t == "arena":
+				for r in e["recompensa"]:
+					if String(r["t"]) == "cascaron": casc_recompensa += 1
+		ok("T25-lore-" + n.nombre_nivel, int(cuenta.get("cascaron", 0)) == 1 and casc_recompensa == 0 and vida <= 1 and esencia <= 1
+			and int(cuenta.get("objeto", 0)) == 0 and int(cuenta.get("mercader", 0)) == 1 and int(cuenta.get("niebla", 0)) == 1,
+			"cascarones %d (+%d en arenas), frascos en el mapa %d vida / %d esencia, objetos %d, mercaderes %d, nieblas %d" % [
+			int(cuenta.get("cascaron", 0)), casc_recompensa, vida, esencia, int(cuenta.get("objeto", 0)), int(cuenta.get("mercader", 0)), int(cuenta.get("niebla", 0))])
+		# El minijefe esta hacia el centro (lejos del jefe)
+		var x_mj: int = -1
+		var x_jefe: int = -1
+		for e in n.mapa.entidades:
+			if String(e["t"]) == "jefe": x_jefe = int(e["x"])
+			if String(e["t"]) == "enemigo" and CatalogoEnemigos.datos(String(e["id"])).has("patron"): x_mj = int(e["x"])
+		var centro: int = n.mapa.ancho / 2
+		ok("T25-minijefe-centro-" + n.nombre_nivel, x_mj > 0 and absi(x_mj - centro) < n.mapa.ancho / 6 and absi(x_mj - x_jefe) > n.mapa.ancho / 4,
+			"minijefe en x=%d (centro %d), jefe en x=%d, ancho %d" % [x_mj, centro, x_jefe, n.mapa.ancho])
+		n.queue_free()
+		await esperar(3)
+
+	var nivel: NivelBase = (load(NivelBase.RUTAS_NIVELES[0]) as PackedScene).instantiate() as NivelBase
+	get_tree().root.add_child(nivel)
+	await esperar(5)
+	for en in get_tree().get_nodes_in_group("enemigos"):
+		en.process_mode = Node.PROCESS_MODE_DISABLED
+	var pj: PersonajeWorm = nivel.jugador
+	# T24 posesion: E junto al cascaron -> el gusano se mete dentro y toma la forma
+	var pick: CascaronPickup = null
+	for c in get_tree().get_nodes_in_group("cascarones"):
+		if c.get_parent() == nivel: pick = c
+	var forma_pick: int = int(pick.forma) if pick != null else -1
+	pj.global_position = pick.global_position + Vector2(-8, 10)
+	await esperar(4)
+	var cerca: bool = pj.cascaron_cercano == pick
+	pj._interactuar()
+	await esperar(3)
+	var poseyendo: bool = pj._poseyendo
+	var hay_efecto: bool = nivel.get_children().any(func(h: Node) -> bool: return h is EfectoPosesion)
+	await get_tree().create_timer(0.8).timeout
+	ok("T24-posesion", cerca and poseyendo and hay_efecto and int(pj.forma) == forma_pick and not is_instance_valid(pick) and not pj._poseyendo,
+		"cerca=%s, animacion de posesion=%s, efecto=%s, forma final=%d (esperada %d)" % [cerca, poseyendo, hay_efecto, int(pj.forma), forma_pick])
+	# T26 los enemigos no sueltan frascos ni objetos
+	var antes: int = 0
+	for h in nivel.get_children():
+		if h is Consumible: antes += 1
+	var matados: int = 0
+	for en in get_tree().get_nodes_in_group("enemigos"):
+		if en.get_parent() == nivel and en.has_meta(&"comun") and matados < 6:
+			en.process_mode = Node.PROCESS_MODE_INHERIT
+			en.recibir_dano(100000)
+			matados += 1
+	await esperar(10)
+	var despues: int = 0
+	for h in nivel.get_children():
+		if h is Consumible: despues += 1
+	ok("T26-sin-drops", matados == 6 and despues == antes, "%d enemigos muertos: consumibles en el suelo %d -> %d" % [matados, antes, despues])
+	# T27 mercader
+	var merc: Mercader = null
+	for m in get_tree().get_nodes_in_group("mercaderes"):
+		if m.get_parent() == nivel: merc = m
+	inv.fragmentos = 1000
+	inv.frascos_vida = 2
+	var tienda: Tienda = Tienda.new()
+	tienda.mercader = merc
+	nivel.add_child(tienda)
+	await esperar(2)
+	var pausado: bool = get_tree().paused
+	var precio: int = merc.precio("frasco_vida")
+	var compra: bool = tienda.comprar(0)
+	var tras: int = inv.fragmentos
+	inv.fragmentos = 10
+	var sin_dinero: bool = not tienda.comprar(3)
+	tienda.cerrar()
+	await esperar(2)
+	ok("T27-mercader", merc != null and pausado and compra and tras == 1000 - precio and inv.frascos_vida == 3 and sin_dinero and not get_tree().paused,
+		"pausa=%s, frasco de vida por %d: fragmentos 1000 -> %d, frascos 2 -> %d; sin dinero rechaza=%s" % [pausado, precio, tras, inv.frascos_vida, sin_dinero])
+	# T28 altar: con enemigos cerca no; sin enemigos, pantalla negra y descanso
+	var altar: AltarDescanso = null
+	for a in get_tree().get_nodes_in_group("altares"):
+		if a.get_parent() == nivel and altar == null: altar = a
+	pj.global_position = altar.global_position + Vector2(0, -19.5)
+	await esperar(3)
+	var enemigo: EnemigoMarino = CatalogoEnemigos.crear("gusano_abisal")
+	enemigo.process_mode = Node.PROCESS_MODE_DISABLED
+	nivel.add_child(enemigo)
+	enemigo.global_position = altar.global_position + Vector2(60, -10)
+	igd.cambiar_vida(-30)
+	var vida0: int = igd.vida
+	altar.intentar_descansar()
+	await esperar(5)
+	var rechazado: bool = igd.vida == vida0 and not pj.bloqueado
+	enemigo.queue_free()
+	for en in get_tree().get_nodes_in_group("enemigos"):
+		if en.global_position.distance_to(altar.global_position) < AltarDescanso.RADIO_ENEMIGOS + 20.0: en.queue_free()
+	await esperar(2)
+	var jugador_en_altar: bool = altar._jugador == pj
+	altar.intentar_descansar()
+	await get_tree().create_timer(0.3).timeout
+	var bloqueado: bool = pj.bloqueado
+	var negro: bool = false
+	await get_tree().create_timer(0.4).timeout
+	for f in get_tree().get_nodes_in_group("fundido"):
+		if (f as Fundido)._rect.color.a > 0.95: negro = true
+	await get_tree().create_timer(1.6).timeout
+	var fundidos: int = get_tree().get_nodes_in_group("fundido").size()
+	ok("T28-descanso", rechazado and bloqueado and negro and igd.vida == igd.vida_max and not pj.bloqueado and fundidos == 0,
+		"jugador en el altar=%s; con enemigo a 60 px no descansa=%s; sin enemigos: bloqueado=%s, pantalla negra=%s, vida %d/%d, fundido retirado=%s" % [jugador_en_altar, rechazado, bloqueado, negro, igd.vida, igd.vida_max, fundidos == 0])
+	# T29 niebla del jefe: se cruza desde fuera con E y desde dentro no se puede salir
+	var niebla: PuertaNiebla = null
+	for nb in get_tree().get_nodes_in_group("puertas_niebla"):
+		if nb.get_parent() == nivel: niebla = nb
+	pj.global_position = Vector2(niebla.global_position.x + 40.0, niebla.global_position.y + 48.0 - 19.5)
+	pj.velocity = Vector2.ZERO
+	await esperar(3)
+	var fuera: bool = niebla._jugador_fuera(pj)
+	niebla.interactuar(pj)
+	await get_tree().create_timer(1.3).timeout
+	var dentro: bool = not niebla._jugador_fuera(pj)
+	var y_dentro: float = pj.global_position.y
+	niebla.interactuar(pj)
+	await get_tree().create_timer(1.2).timeout
+	var sigue_dentro: bool = not niebla._jugador_fuera(pj)
+	ok("T29-niebla", fuera and dentro and sigue_dentro and not pj.bloqueado and niebla.collision_layer == 3,
+		"fuera=%s -> dentro=%s (y=%.0f, niebla y=%.0f), desde dentro no sale=%s, solida otra vez=%s" % [fuera, dentro, y_dentro, niebla.global_position.y, sigue_dentro, niebla.collision_layer == 3])
+	nivel.queue_free()
+	await esperar(5)
+	# T30 borrar partida
+	sg.espacio = 2
+	sg.punto = {"nivel": 0, "forma": 0, "esencia": 0.0, "pos": null}
+	sg.guardar()
+	var existia: bool = sg.existe(2)
+	sg.borrar(2)
+	ok("T30-borrar-partida", existia and not sg.existe(2) and sg.espacio == -1, "existia=%s, tras borrar existe=%s, espacio activo=%d" % [existia, sg.existe(2), sg.espacio])
+	sg.punto = {}
+	# T31 cinematica de inicio (partida nueva) y final
+	inv.reiniciar()
+	igd.reiniciar_partida()
+	sg.intro_vista = false
+	var n0: NivelBase = (load(NivelBase.RUTAS_NIVELES[0]) as PackedScene).instantiate() as NivelBase
+	get_tree().root.add_child(n0)
+	await esperar(5)
+	var cine: Node = null
+	for h in n0.get_children():
+		if h is CinematicaInicio: cine = h
+	var bloq: bool = n0.jugador.bloqueado
+	var hubo: bool = cine != null
+	await get_tree().create_timer(5.0).timeout
+	var sin_tocar: bool = n0.jugador.bloqueado
+	await get_tree().create_timer(6.5).timeout
+	ok("T31-cinematica-inicio", hubo and bloq and sin_tocar and not n0.jugador.bloqueado and sg.intro_vista and not is_instance_valid(cine),
+		"cinematica=%s, jugador quieto durante ella=%s, al terminar se mueve=%s, marcada como vista=%s" % [hubo, bloq and sin_tocar, not n0.jugador.bloqueado, sg.intro_vista])
+	n0.queue_free()
+	await esperar(5)
+	var fin: Node = (load("res://escenas/cinematicas/final.tscn") as PackedScene).instantiate()
+	get_tree().root.add_child(fin)
+	await get_tree().create_timer(9.5).timeout
+	var arde: bool = fin._brasas.emitting and fin._sol.scale.x > 100.0
+	ok("T31-cinematica-final", arde, "a los 9.5 s el sol mide %.0f px y el gusano arde=%s" % [fin._sol.scale.x, fin._brasas.emitting])
+	fin.set_process(false)
+	fin.queue_free()
+	await esperar(5)
+	inv.reiniciar()
+	igd.reiniciar_partida()

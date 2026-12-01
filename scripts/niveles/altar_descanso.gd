@@ -85,10 +85,51 @@ func _process(delta: float) -> void:
 	var pulso: float = 1.0 + sin(_t * 3.0) * 0.12 + (0.5 if _activo else 0.0)
 	_llama.scale = Vector2(1.0 + sin(_t * 7.0) * 0.08, pulso)
 	_luz.energy = 1.0 + sin(_t * 2.5) * 0.15 + (0.8 if _activo else 0.0)
-	if _jugador != null and Input.is_action_just_pressed("interactuar") and _jugador.cascaron_cercano == null:
-		descansar()
+	if _jugador != null and Input.is_action_just_pressed("interactuar") and _jugador.cascaron_cercano == null \
+			and _jugador.interactuable_cercano == null and not _jugador.bloqueado and not _descansando:
+		intentar_descansar()
 
 
+const RADIO_ENEMIGOS: float = 160.0   # no se puede descansar con un enemigo vivo a menos de esto
+var _descansando: bool = false
+
+
+## Devuelve true si hay un enemigo vivo (no remanentes ni cosas inofensivas) cerca del altar.
+func hay_enemigos_cerca() -> bool:
+	for n in get_tree().get_nodes_in_group("enemigos"):
+		var e: EnemigoMarino = n as EnemigoMarino
+		if e == null or e.is_in_group("inofensivo") or e.estado == EnemigoMarino.Estado.MUERTO:
+			continue
+		if e.global_position.distance_to(global_position) < RADIO_ENEMIGOS:
+			return true
+	return false
+
+
+## Con E: si hay enemigos cerca avisa; si no, pantalla en negro, descanso y vuelta.
+func intentar_descansar() -> void:
+	if _jugador == null or _jugador._muerto:
+		return
+	if hay_enemigos_cerca():
+		Inventario.aviso.emit("No puedes descansar con enemigos cerca")
+		Sonidos.reproducir(&"dano", -14.0, 0.0)
+		var tw: Tween = create_tween()
+		tw.tween_property(_llama, "modulate", Color(1.0, 0.3, 0.3), 0.08)
+		tw.tween_property(_llama, "modulate", Color.WHITE, 0.3)
+		return
+	_descansando = true
+	var j: PersonajeWorm = _jugador
+	j.bloqueado = true
+	Sonidos.reproducir(&"altar", -2.0, 0.0)
+	await Fundido.cubrir(get_tree(), 0.45)
+	descansar()       # con la pantalla en negro: cura, guarda y reaparecen los enemigos
+	await get_tree().create_timer(0.7).timeout
+	await Fundido.descubrir(get_tree(), 0.6)
+	if is_instance_valid(j):
+		j.bloqueado = false
+	_descansando = false
+
+
+## Descanso inmediato (sin fundido). Lo usa intentar_descansar y las pruebas.
 func descansar() -> void:
 	if _jugador == null or _jugador._muerto:
 		return
@@ -96,7 +137,6 @@ func descansar() -> void:
 	for a in get_tree().get_nodes_in_group("altares"):
 		(a as AltarDescanso)._activo = false
 	_activo = true
-	Sonidos.reproducir(&"altar", -2.0, 0.0)
 	descansado.emit(self)
 
 

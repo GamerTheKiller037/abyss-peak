@@ -150,6 +150,14 @@ func sumar_fragmentos(n: int) -> void:
 	fragmentos_cambiados.emit(fragmentos, n)
 
 
+## Paga con fragmentos de luz (mercader). Devuelve false si no alcanza.
+func gastar_fragmentos(n: int) -> bool:
+	if n <= 0 or fragmentos < n:
+		return false
+	sumar_fragmentos(-n)
+	return true
+
+
 ## Al morir: los fragmentos quedan en un Remanente donde caiste. Si ya habia uno sin recoger,
 ## ese se pierde para siempre (como en Dark Souls).
 func dejar_remanente(nivel: int, pos: Vector2) -> void:

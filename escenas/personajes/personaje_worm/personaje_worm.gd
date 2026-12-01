@@ -57,6 +57,12 @@ var stats: FormaStats = FormaStats.crear(FormaStats.Forma.BASE)
 var cascaron_cercano: CascaronPickup = null # lo asigna el propio CascaronPickup
 var altar_cercano: Node = null # lo asigna AltarDescanso: con E se descansa en vez de soltar el cascaron
 var titere: TitereJugador      # apariencia procedural segun la forma (se crea en _ready)
+## true = no responde a los controles (cinematicas, puerta de niebla, pantalla de descanso).
+## Sigue cayendo por la gravedad.
+var bloqueado: bool = false
+## Objeto con el que se interactua con E (mercader, puerta de niebla...). Tiene un metodo interactuar(jugador).
+var interactuable_cercano: Node = null
+var _poseyendo: bool = false
 
 # Estado general
 var _muerto: bool = false
@@ -137,6 +143,15 @@ func _physics_process(delta: float) -> void:
 	was_on_floor = is_on_floor()
 
 	if _muerto:
+		return
+
+	if bloqueado or _poseyendo:
+		if not _poseyendo:
+			if not is_on_floor() and gravedad_on:
+				velocity += get_gravity() * delta
+			velocity.x = 0.0
+			move_and_slide()
+		_actualizar_animacion()
 		return
 
 	# GRAVEDAD
@@ -310,29 +325,61 @@ func _aplicar_forma(nueva: FormaStats.Forma, esencia_nueva: float) -> void:
 func _interactuar() -> void:
 	if dashing or atacando:
 		return
-	if altar_cercano != null and cascaron_cercano == null:
+	if altar_cercano != null and cascaron_cercano == null and interactuable_cercano == null:
 		return # el altar se encarga de la E
 
 	if cascaron_cercano != null:
-		# Recoger. Si ya llevamos uno, intercambia: el actual queda en el suelo.
-		var pickup: CascaronPickup = cascaron_cercano
-		var nueva: FormaStats.Forma = pickup.forma
-		var esencia_nueva: float = pickup.esencia_guardada
-		if esencia_nueva < 0.0:
-			esencia_nueva = FormaStats.crear(nueva).esencia_max # cascaron nuevo: mana lleno
-		var anterior: FormaStats.Forma = forma
-		var esencia_anterior: float = InGameData.esencia
-
-		pickup.queue_free()
-		cascaron_cercano = null
-		Sonidos.reproducir(&"cascaron")
-		if anterior != FormaStats.Forma.BASE:
-			_soltar_cascaron(anterior, esencia_anterior)
-		_aplicar_forma(nueva, esencia_nueva)
+		_poseer(cascaron_cercano)
+	elif interactuable_cercano != null and is_instance_valid(interactuable_cercano):
+		interactuable_cercano.call(&"interactuar", self)
 	elif forma != FormaStats.Forma.BASE:
 		# Soltar el cascaron ya no es inmediato: se empieza a cargar y hay que MANTENER E
 		# (evita quedarse como parasito por accidente en sitios a los que no puede volver).
 		_soltando = 0.001
+
+
+## POSESION: el gusano se arrastra hasta el cascaron, se mete dentro y el cascaron "despierta".
+## Si ya llevaba uno, el anterior queda en el suelo donde estaba.
+func _poseer(pickup: CascaronPickup) -> void:
+	var nueva: FormaStats.Forma = pickup.forma
+	var esencia_nueva: float = pickup.esencia_guardada
+	if esencia_nueva < 0.0:
+		esencia_nueva = FormaStats.crear(nueva).esencia_max # cascaron nuevo: mana lleno
+	var anterior: FormaStats.Forma = forma
+	var esencia_anterior: float = InGameData.esencia
+	cascaron_cercano = null
+	_soltando = 0.0
+	_poseyendo = true
+	velocity = Vector2.ZERO
+	if pegado_pared:
+		release_wall()
+	if anterior != FormaStats.Forma.BASE:
+		_soltar_cascaron(anterior, esencia_anterior)
+		_aplicar_forma(FormaStats.Forma.BASE, 0.0)
+	var destino: Vector2 = pickup.global_position + Vector2(11.0, 10.0) # mismo apoyo que al soltarlo
+	pickup.set_deferred(&"monitoring", false)
+	EfectoPosesion.crear(get_parent(), destino + centro_cuerpo)
+	Sonidos.reproducir(&"cascaron", -4.0, 0.0)
+	var tw: Tween = create_tween()
+	tw.tween_property(self, "global_position", destino, EfectoPosesion.DURACION_ENTRADA) \
+			.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+	if titere != null:
+		tw.parallel().tween_property(titere, "scale", Vector2(0.35, 0.35), EfectoPosesion.DURACION_ENTRADA)
+	await tw.finished
+	if is_instance_valid(pickup):
+		pickup.queue_free()
+	_aplicar_forma(nueva, esencia_nueva)
+	if titere != null:
+		titere.scale = Vector2(1.35, 0.7)
+		var tw2: Tween = create_tween()
+		tw2.tween_property(titere, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+		titere.destello_color(Color(0.75, 0.5, 1.0))
+	Juice.destello(get_parent(), global_position + centro_cuerpo, Color(0.7, 0.45, 1.0), 2.5, 1.6)
+	Juice.polvo(get_parent(), global_position + Vector2(0, 19.5), 1.2)
+	Sonidos.reproducir(&"altar", -8.0, 0.05)
+	EfectosCamara.sacudir(get_tree(), 2.5, 0.18)
+	EfectosCamara.pausa_golpe(get_tree(), 0.06)
+	_poseyendo = false
 
 
 const TIEMPO_SOLTAR: float = 0.6

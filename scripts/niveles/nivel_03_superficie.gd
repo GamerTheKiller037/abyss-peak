@@ -6,6 +6,8 @@ extends NivelBase
 
 
 func _configurar() -> void:
+	forma_cascaron_nivel = FormaStats.Forma.CASCARON_3   # el unico cascaron del nivel (lore)
+	minijefe_nivel = "hechicera_marea"        # va en la arena del centro del nivel
 	nombre_nivel = "La Superficie"
 	indice_nivel = 3
 	ancho = 88
@@ -71,13 +73,16 @@ func _disenar(m: MapaNivel) -> void:
 	m.arena(12, 24, 56, 12, [
 		[["arquero_coral", 20, 35], ["arquero_coral", 56, 35], ["cascaron_corrupto", 38, 35]],
 		[["medusa_solar", 25, 30], ["medusa_solar", 52, 30], ["cascaron_corrupto", 30, 35], ["cascaron_corrupto", 46, 35]],
-		[["hechicera_marea", 38, 35], ["arquero_coral", 18, 35], ["arquero_coral", 58, 35]],
+		[["cascaron_corrupto", 38, 35], ["arquero_coral", 18, 35], ["arquero_coral", 58, 35]],
 	], [Rect2i(40, 36, 7, 1), Rect2i(60, 23, 7, 1)], recompensa_b)
 
 	m.enemigo(30, 15, "cascaron_corrupto")
 	m.consumible(14, 15, false)
 	m.consumible(16, 15, true)
 	m.altar(64, 15)                        # altar antes del Rey Cascaron Corrupto
+	# Sala del jefe: muro entre el altar y el trono, con la puerta de niebla a ras del suelo
+	m.rellenar(58, 4, 1, 8, T.PIEDRA)
+	m.niebla(58, 12, 1, 4, Vector2i(-1, 0))
 	m.jefe(48, 15, "rey_cascaron")
 	m.portal(11, 15)
 
@@ -95,5 +100,5 @@ func _disenar(m: MapaNivel) -> void:
 
 	# --- Pistas ---
 	m.pista(14, 52, 8, 10, "Los cascarones corruptos guardan la salida. Derrota todas las oleadas.")
-	m.pista(12, 26, 8, 10, "Arena B: al terminar, la recompensa es el Cascaron 3.")
+	m.pista(12, 26, 8, 10, "Arena B: derrota todas las oleadas para abrir el paso.")
 	m.pista(58, 6, 8, 10, "El Rey Cascaron Corrupto guarda la luz del exterior.")

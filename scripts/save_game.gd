@@ -19,6 +19,8 @@ var punto: Dictionary = {}
 ## Progreso de la partida.
 var jefes_derrotados: Array[bool] = [false, false, false, false]
 var tiempo_jugado: float = 0.0
+## false = falta ver la cinematica del despertar (se pone en false al empezar una partida nueva).
+var intro_vista: bool = true
 
 
 func _process(delta: float) -> void:
@@ -48,6 +50,8 @@ func resumen(i: int) -> Dictionary:
 
 
 func borrar(i: int) -> void:
+	if espacio == i:
+		espacio = -1   # que no se vuelva a escribir el espacio borrado
 	if existe(i):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(ruta(i)))
 
@@ -58,6 +62,7 @@ func nueva_partida(i: int) -> void:
 	espacio = i
 	jefes_derrotados = [false, false, false, false]
 	tiempo_jugado = 0.0
+	intro_vista = false
 	InGameData.reiniciar_partida()
 	Inventario.reiniciar()
 	punto = {"nivel": 0, "forma": int(FormaStats.Forma.BASE), "esencia": 0.0, "pos": null}
@@ -75,6 +80,7 @@ func cargar_partida(i: int) -> bool:
 	for k in mini(j.size(), 4):
 		jefes_derrotados[k] = bool(j[k])
 	tiempo_jugado = float(d.get("tiempo", 0.0))
+	intro_vista = bool(d.get("intro", true))
 	Inventario.desde_diccionario(d.get("inventario", {}))
 	var pos: Variant = null
 	var p: Array = d.get("pos", [])
@@ -122,6 +128,7 @@ func guardar() -> void:
 		"pos": [pos.x, pos.y] if pos is Vector2 else [],
 		"jefes": jefes_derrotados,
 		"tiempo": tiempo_jugado,
+		"intro": intro_vista,
 		"inventario": Inventario.a_diccionario(),
 		"fecha": Time.get_datetime_string_from_system(false, true),
 	}

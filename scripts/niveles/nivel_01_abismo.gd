@@ -6,6 +6,8 @@ extends NivelBase
 
 
 func _configurar() -> void:
+	forma_cascaron_nivel = FormaStats.Forma.CASCARON_1   # el unico cascaron del nivel (lore)
+	minijefe_nivel = "colosal_tiburon"        # va en la arena del centro del nivel
 	nombre_nivel = "El Abismo"
 	indice_nivel = 1
 	ancho = 88
@@ -96,6 +98,9 @@ func _disenar(m: MapaNivel) -> void:
 	m.consumible(75, 53, true)
 	m.consumible(76, 53, false)
 	m.luz(64, 47, Color(0.7, 0.35, 1.0), 1.0, 3.5)
+	# Sala del jefe: muro a la derecha del pozo y puerta de niebla a ras del suelo
+	m.rellenar(56, 2, 1, 6, T.ROCA_DENSA)
+	m.niebla(56, 8, 1, 4, Vector2i(1, 0))
 	m.jefe(62, 6, "reina_anemona")
 	m.portal(76, 11)
 
