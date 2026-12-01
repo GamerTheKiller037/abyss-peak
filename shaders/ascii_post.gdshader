@@ -49,6 +49,15 @@ uniform float brillo_borde : hint_range(0.0, 3.0) = 1.7;
 uniform vec3 color_contorno : source_color = vec3(1.0, 0.95, 0.85);
 uniform float fuerza_contorno : hint_range(0.0, 1.0) = 0.85;
 
+// --- Falso 3D (ronda 7) ---
+// Cada caracter tiene volumen: cara iluminada arriba, sombra abajo y un "canto" extruido hacia
+// abajo-derecha (como letras en relieve). El terreno se oscurece cuanto mas adentro de la roca
+// (oclusion), asi la cara superior parece la de un bloque con profundidad.
+uniform float relieve : hint_range(0.0, 1.0) = 1.0;
+uniform float fuerza_canto : hint_range(0.0, 1.0) = 0.45;
+uniform float profundidad_roca : hint_range(0.0, 0.5) = 0.16;
+uniform float vineta : hint_range(0.0, 1.0) = 0.28;
+
 float hash21(vec2 p) {
 	p = fract(p * vec2(123.34, 456.21));
 	p += dot(p, p + 45.32);
@@ -80,6 +89,14 @@ float glyph3(int n, vec2 lp, float cs) {
 	int c = int(floor(q.x * 3.0 / g));
 	int r = int(floor(q.y * 3.0 / g));
 	return float((n >> (c + 3 * r)) & 1);
+}
+
+// Glifo de la capa (5x5 para terreno/entidades, 3x3 para el fondo).
+float glifo(int capa_g, int n, vec2 lp, float cs) {
+	if (capa_g == 0) {
+		return glyph3(n, lp, cs);
+	}
+	return glyph5(n, lp, cs);
 }
 
 // Terreno: . : - + * o % 8 @ #
@@ -175,31 +192,56 @@ void fragment() {
 	float m = 0.0;
 	vec3 col = glyph_col;
 	float mezcla = background_mix;
+	int gid = 0;          // glifo elegido (0 = nada)
+	float oclusion = 1.0;
 
 	if (capa == 2) {
 		// Entidades: siempre se dibujan (aunque esten en sombra) y con mas brillo
 		vec3 base = peak < 0.12 ? vec3(0.62, 0.56, 0.95) : hue;
 		col = mix(src, base * max(gray, 0.55), 0.6) * brillo_entidad;
-		m = glyph5(rampa_entidad(max(g, 0.2)), lp, cs);
+		gid = rampa_entidad(max(g, 0.2));
 		mezcla = background_mix * 1.5;
 	} else if (capa == 1) {
 		if (borde) {
 			// Cara superior pisable: "=" blanco-cian con un toque del color de la zona
 			vec3 c_borde = mix(color_borde, hue, tinte_borde);
 			col = c_borde * brillo_borde * mix(0.55, 1.0, clamp(gray * 2.5, 0.0, 1.0));
-			m = glyph5(32537600, lp, cs);
-		} else if (gray >= dark_cutoff) {
-			m = glyph5(rampa_terreno(g), lp, cs);
+			gid = 32537600;
+		} else {
+			if (gray >= dark_cutoff) {
+				gid = rampa_terreno(g);
+			}
+			// Oclusion: cuanta roca hay encima (2 y 4 celdas) -> mas adentro, mas oscuro
+			if (usar_mascaras) {
+				vec2 centro_t = (cell + 0.5) * cs + ancla;
+				float a1 = texture(mask_terreno, a_mascara(centro_t - vec2(0.0, cs * 2.0))).a;
+				float a2 = texture(mask_terreno, a_mascara(centro_t - vec2(0.0, cs * 4.0))).a;
+				oclusion = 1.0 - profundidad_roca * (step(0.5, a1) + step(0.5, a2)) * relieve;
+			}
 		}
 	} else {
 		if (gray >= dark_cutoff) {
-			m = glyph3(rampa_fondo(g), lp, cs);
+			gid = rampa_fondo(g);
 		}
 		col = glyph_col * brillo_fondo;
 		mezcla = background_mix * 0.5;
 	}
 
-	vec3 result = (col * m + here * mezcla) * tint;
+	if (gid != 0) {
+		m = glifo(capa, gid, lp, cs);
+	}
+	// Relieve: luz arriba-izquierda, sombra abajo-derecha dentro de cada caracter
+	vec2 rel = lp / cs;
+	float luz_glifo = mix(1.0, mix(1.28, 0.72, rel.y) * mix(1.08, 0.94, rel.x), relieve);
+	col *= luz_glifo * oclusion;
+	// Canto extruido: donde NO hay caracter pero si lo hay 1-2 pixeles arriba-izquierda, se pinta
+	// el "lado" del caracter mas oscuro (sensacion de letras con grosor)
+	float canto = 0.0;
+	if (gid != 0 && capa != 0 && m < 0.5 && relieve > 0.0) {
+		float o = max(1.0, floor(cs / 6.0));
+		canto = max(glifo(capa, gid, lp - vec2(o, o), cs), glifo(capa, gid, lp - vec2(o * 2.0, o * 2.0), cs) * 0.6);
+	}
+	vec3 result = (col * m + col * canto * fuerza_canto * 0.45 * relieve + here * mezcla) * tint;
 
 	// Contorno luminoso alrededor de las entidades (banda de ~1 pixel del juego)
 	if (usar_mascaras && capa != 2) {
@@ -208,6 +250,10 @@ void fragment() {
 			result = mix(result, color_contorno * tint, fuerza_contorno);
 		}
 	}
+
+	// Vineta suave (enfoca el centro, da profundidad); no afecta al HUD, que va en otra capa
+	vec2 uvc = SCREEN_UV - 0.5;
+	result *= 1.0 - vineta * smoothstep(0.18, 0.75, dot(uvc, uvc) * 2.0);
 
 	COLOR = vec4(mix(here, result, ascii_strength), 1.0);
 }

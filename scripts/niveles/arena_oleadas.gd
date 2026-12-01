@@ -15,6 +15,8 @@ var _terminada: bool = false
 var _indice: int = -1
 var _vivos: int = 0
 var _cuerpos: Array[Node] = []
+var _jugador: PersonajeWorm = null
+var _enemigos: Array[EnemigoMarino] = []
 
 
 func configurar(rect: Rect2, lista_oleadas: Array, barreras: Array[Rect2]) -> void:
@@ -24,6 +26,7 @@ func configurar(rect: Rect2, lista_oleadas: Array, barreras: Array[Rect2]) -> vo
 
 
 func _ready() -> void:
+	add_to_group("arenas")
 	var area: Area2D = Area2D.new()
 	area.collision_layer = 0
 	area.collision_mask = 32
@@ -39,6 +42,7 @@ func _ready() -> void:
 
 func _on_entrar(body: Node2D) -> void:
 	if body is PersonajeWorm and not _activa and not _terminada:
+		_jugador = body as PersonajeWorm
 		_activa = true
 		call_deferred("_iniciar")
 
@@ -49,7 +53,7 @@ func _iniciar() -> void:
 
 
 func _siguiente_oleada() -> void:
-	if _terminada:
+	if _terminada or not _activa:
 		return
 	_indice += 1
 	if _indice >= oleadas.size():
@@ -61,6 +65,8 @@ func _siguiente_oleada() -> void:
 		e.position = Vector2(float(item[1]) * 16.0 + 8.0, float(int(item[2]) + 1) * 16.0)
 		get_parent().add_child(e)
 		e.derrotado.connect(_on_enemigo_derrotado)
+		_enemigos.append(e)
+		Juice.burbujas(get_parent(), e.position + Vector2(0, -8), 6)
 		_vivos += 1
 
 
@@ -80,7 +86,49 @@ func _terminar() -> void:
 	completada.emit()
 
 
+## Reinicia la arena (el jugador reaparecio en un altar): abre las barreras, quita la oleada
+## en curso y vuelve a esperar a que entre.
+func reiniciar() -> void:
+	if _terminada or not _activa:
+		return
+	_activa = false
+	_indice = -1
+	_vivos = 0
+	for e in _enemigos:
+		if is_instance_valid(e):
+			e.queue_free()
+	_enemigos.clear()
+	for c in _cuerpos:
+		if is_instance_valid(c):
+			c.queue_free()
+	_cuerpos.clear()
+
+
+## Si la barrera aparece encima del jugador, lo empuja hacia dentro de la arena (antes se quedaba
+## trabado dentro de la pared).
+func _sacar_jugador_de_barreras() -> void:
+	if _jugador == null or not is_instance_valid(_jugador):
+		return
+	var centro_x: float = rect_px.position.x + rect_px.size.x * 0.5
+	var min_x: float = rect_px.position.x
+	var max_x: float = rect_px.end.x
+	for r in barreras_px:
+		if r.size.y < r.size.x:
+			continue   # barreras horizontales (techo/suelo): no limitan el ancho
+		if r.position.x + r.size.x * 0.5 < centro_x:
+			min_x = maxf(min_x, r.end.x + 12.0)
+		else:
+			max_x = minf(max_x, r.position.x - 12.0)
+	var p: Vector2 = _jugador.global_position
+	var x: float = clampf(p.x, min_x, max_x)
+	if absf(x - p.x) > 0.5:
+		_jugador.global_position = Vector2(x, p.y)
+		_jugador.velocity.x = 0.0
+		Juice.polvo(get_parent(), _jugador.global_position + Vector2(0, 19.5), 0.6)
+
+
 func _cerrar_barreras() -> void:
+	_sacar_jugador_de_barreras()
 	for r in barreras_px:
 		var cuerpo: StaticBody2D = StaticBody2D.new()
 		cuerpo.collision_layer = 3 # Suelo + Pared

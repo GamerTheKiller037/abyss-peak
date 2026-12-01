@@ -15,9 +15,9 @@ func _configurar() -> void:
 	semilla = 53
 	color_antorchas = Color(1.0, 0.85, 0.55)
 	estilo_fondo = "superficie"
-	con_burbujas = false
-	color_oscuridad = Color(0.62, 0.62, 0.60)
-	tinte_ascii = Color(1.1, 1.05, 0.95)
+	con_burbujas = true                       # aun bajo el agua, a punto de salir
+	color_oscuridad = Color(0.56, 0.68, 0.7)  # luz filtrada por el agua (turquesa claro)
+	tinte_ascii = Color(1.0, 1.06, 1.08)
 	paleta = {
 		"base": Color(0.42, 0.38, 0.30), "claro": Color(0.70, 0.64, 0.50), "oscuro": Color(0.28, 0.38, 0.44),
 		"acento": Color(1.0, 0.5, 0.45), "vegetal": Color(0.2, 0.72, 0.6), "brillo": Color(1.0, 1.0, 0.85),

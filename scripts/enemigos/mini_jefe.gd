@@ -19,10 +19,7 @@ func _ready() -> void:
 	super._ready()
 	resistente = true
 	_patron = datos.get("patron", ["embestir"])
-	_barra_fondo.visible = true
-	_barra.visible = true
-	_barra_fondo.size.x = _ancho_barra
-	_barra.size.x = _ancho_barra
+	BarrasEnemigos.registrar(self)   # los minijefes muestran su barra desde el principio
 
 
 func _ia(delta: float) -> void:

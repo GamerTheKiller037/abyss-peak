@@ -82,6 +82,12 @@ static func extender(orig: MapaNivel, semilla: int, estilo: String, indice: int,
 		m.entidades.append(e2)
 	if forma_unica >= 0:
 		forma_inicio = forma_unica
+	# Todos los enemigos comunes de la zona (antes solo los del diseno original: en la superficie
+	# casi todo era el mismo cangrejo)
+	if indice >= 0 and indice < CatalogoEnemigos.ZONAS.size():
+		for id in CatalogoEnemigos.ZONAS[indice]:
+			if not pool.has(String(id)):
+				pool.append(String(id))
 	if pool.is_empty():
 		pool = ["gusano_abisal"]
 
@@ -198,19 +204,76 @@ static func extender(orig: MapaNivel, semilla: int, estilo: String, indice: int,
 		_adornar(m, s, estilo, rng, x_cueva, true)
 		var luz_sala: Color = Color(1.0, 0.62, 0.3) if s.position.x < x_cueva else color_luz   # cueva: fuego
 		m.antorcha(s.position.x + s.size.x / 2, s.position.y + 2 if estilo != "superficie" else py - 5, luz_sala, 1.0, 3.2)
-		var n: int = rng.randi_range(2, 3) if estilo == "ruinas" else rng.randi_range(1, 3)
-		for k in n:
-			var ex: int = s.position.x + rng.randi_range(5, maxi(6, s.size.x - 3))
-			var ey: int = py - 1
-			while ey > s.position.y and m.es_solido(ex, ey):
-				ey -= 1
-			m.enemigo(ex, ey, pool[rng.randi_range(0, pool.size() - 1)])
+		_poblar_sala(m, s, rng, pool, float(s.position.x) / float(maxi(dx, 1)), i)
+		_poner_fauna(m, s, rng, estilo, color_luz)
 		# Pistas del tutorial en las primeras salas
 		var textos: Array[String] = _pistas_tutorial(indice)
 		if n_pista < textos.size():
 			m.pista(s.position.x, py - 5, 6, 5, textos[n_pista])
 			n_pista += 1
+	# ---------- Cuartos secretos bajo el suelo de algunas salas ----------
+	var secretos: int = 0
+	var objetos_cofre: Array[String] = ["perla_aliento", "bomba_tinta", "alga_curativa", "cuchillo_coral"]
+	for i in range(2, n_salas):
+		if secretos >= 3:
+			break
+		if tipos[i] != "normal" or i % 2 == 1:
+			continue
+		if _cuarto_secreto(m, salas[i], rng, 120 + 60 * indice + 40 * secretos, objetos_cofre[(indice + secretos) % objetos_cofre.size()]):
+			secretos += 1
 	return {"mapa": m, "dx": dx, "x_cueva": x_cueva}
+
+
+## Vida de ambiente que no hace dano: un cardumen en el aire de la sala, cangrejitos en el suelo
+## o medusitas. Se elige uno o dos por sala para que ninguna sala se sienta vacia.
+static func _poner_fauna(m: MapaNivel, s: Rect2i, rng: RandomNumberGenerator, estilo: String, color_luz: Color) -> void:
+	if s.size.x < 12:
+		return
+	var py: int = s.position.y + s.size.y
+	var cx: int = s.position.x + s.size.x / 2
+	var paleta: Dictionary = {"ruinas": Color(0.95, 0.8, 0.55), "abismo": Color(0.55, 0.8, 1.0),
+		"algas": Color(0.6, 1.0, 0.7), "superficie": Color(0.85, 1.0, 1.0)}
+	var c: Color = paleta.get(estilo, color_luz)
+	var r: float = rng.randf()
+	if r < 0.55:
+		m.fauna(cx + rng.randi_range(-3, 3), s.position.y + maxi(3, s.size.y / 2 - 1), "peces", mini(s.size.x - 4, 14), c)
+	elif r < 0.8:
+		m.fauna(cx, s.position.y + maxi(3, s.size.y / 2), "medusas", mini(s.size.x - 4, 10), c.lerp(Color(1.0, 0.6, 0.9), 0.4))
+	if not m.es_solido(cx, py - 1) and m.es_solido(cx, py) and rng.randf() < 0.6:
+		m.fauna(cx, py - 1, "cangrejos", mini(s.size.x - 6, 10), Color(0.9, 0.45, 0.3))
+
+
+## Cuarto secreto bajo el suelo de una sala: un tramo del suelo es en realidad una losa delgada
+## (se atraviesa con S) tapada por roca falsa; debajo hay un pozo con losas para volver a subir
+## y una camara con un cofre. Unas motas doradas delatan el sitio. false si no cabe.
+static func _cuarto_secreto(m: MapaNivel, s: Rect2i, rng: RandomNumberGenerator, frag: int, objeto: String) -> bool:
+	var py: int = s.position.y + s.size.y      # fila del suelo (solida)
+	if s.size.x < 16 or py + 10 >= m.alto - 1:
+		return false
+	var sx: int = s.position.x + rng.randi_range(4, s.size.x - 14)
+	var cx: int = sx - 2
+	var cw: int = 13
+	# Todo el bloque bajo el suelo debe ser roca (sin otras salas, pasillos ni fosos)
+	for yy in range(py, py + 10):
+		for xx in range(cx - 1, cx + cw + 1):
+			if not m.es_solido(xx, yy):
+				return false
+	# El suelo encima del pozo debe estar libre (que se pueda pisar y no haya un pilar)
+	for xx in range(sx, sx + 3):
+		if m.es_solido(xx, py - 1) or m.es_solido(xx, py - 2):
+			return false
+	var roca: int = int(m.solidos[Vector2i(sx, py)])
+	m.vaciar(sx, py, 3, 3)                     # pozo bajo el suelo
+	m.vaciar(cx, py + 3, cw, 5)                # camara (de pie en la fila py+7)
+	for r in [py, py + 2, py + 4, py + 6]:
+		m.plataforma(sx, r, 3)
+	m.rellenar(cx, py + 8, cw, 1, roca)
+	m.cofre(cx + cw - 4, py + 7, frag, objeto)
+	m.luz(cx + cw / 2, py + 4, Color(1.0, 0.85, 0.55), 0.9, 2.6)
+	m.deco(cx + 2, py + 7, "cristal_grande")
+	m.deco(cx + 7, py + 7, "hongo_gigante")
+	m.secreto([Rect2i(sx, py + 1, 3, 2), Rect2i(cx, py + 3, cw, 6)], Vector2i(sx + 1, py))   # la losa del suelo se ve: es la pista
+	return true
 
 
 # ---------- Forma de las salas por zona ----------
@@ -438,7 +501,8 @@ static func _parkour(m: MapaNivel, s: Rect2i, rng: RandomNumberGenerator) -> voi
 			m.plataforma(x - 1, piso - 6, 3)
 			x += rng.randi_range(5, 7)
 		else:
-			m.plataforma(x, piso - 3, 3)
+			if _hueco_libre(m, x, piso - 3, 3):   # no pegarla a otra plataforma (hacia un muro doble)
+				m.plataforma(x, piso - 3, 3)
 			x += rng.randi_range(4, 6)
 	if s.size.y >= 11:
 		m.plataforma(s.position.x + s.size.x / 2 - 2, piso - 7, 4)
@@ -519,6 +583,17 @@ static func _trasladar(e: Dictionary, dx: int) -> Dictionary:
 	return e2
 
 
+## true si no hay nada solido justo encima, en o debajo de la franja (x..x+largo-1, y): evita dos
+## plataformas pegadas en filas vecinas, que forman un "muro" que no se puede cruzar por abajo.
+static func _hueco_libre(m: MapaNivel, x: int, y: int, largo: int) -> bool:
+	for xx in range(x - 1, x + largo + 1):
+		for yy in [y - 1, y + 1]:
+			var c: Vector2i = Vector2i(xx, yy)
+			if m.solidos.has(c) and int(m.solidos[c]) == T.PLATAFORMA:
+				return false
+	return true
+
+
 ## Une dos salas: abre un pasillo entre ellas y, si hay desnivel, pone plataformas cada 2 bloques.
 static func _conectar(m: MapaNivel, a: Rect2i, b: Rect2i, _rng: RandomNumberGenerator) -> void:
 	var piso_a: int = a.position.y + a.size.y
@@ -537,7 +612,9 @@ static func _conectar(m: MapaNivel, a: Rect2i, b: Rect2i, _rng: RandomNumberGene
 	var r: int = alto_piso + 2
 	var k: int = 0
 	while r < bajo_piso:
-		m.plataforma(cerca if k % 2 == 0 else lejos, r, 3)
+		var px: int = cerca if k % 2 == 0 else lejos
+		if _hueco_libre(m, px, r, 3):
+			m.plataforma(px, r, 3)
 		r += 2
 		k += 1
 
@@ -565,3 +642,43 @@ static func _conectar_escalinata(m: MapaNivel, a: Rect2i, b: Rect2i, rng: Random
 		var h: int = mini(dif, int(ceil(float(j + 1) * float(dif) / float(largo - 1))))
 		if h > 0:
 			m.rellenar(col, bajo_piso - h, 1, h, roca)
+
+
+
+## Reparte los enemigos de una sala como un "encuentro" pensado, no al azar:
+##  - cuantos mas avanzas en el nivel, mas enemigos (1-2 al principio, hasta 4 al final),
+##  - se van turnando todos los tipos de la zona (asi aparecen todos),
+##  - los voladores quedan a media altura, los tiradores en lo alto de una plataforma (o al fondo
+##    de la sala) y los de suelo repartidos a lo ancho, nunca pegados a la entrada.
+static func _poblar_sala(m: MapaNivel, s: Rect2i, rng: RandomNumberGenerator, pool: Array[String], progreso: float, indice_sala: int) -> void:
+	var py: int = s.position.y + s.size.y
+	var n: int = clampi(1 + int(round(progreso * 2.5)) + rng.randi_range(0, 1), 1, 4)
+	if s.size.x < 14:
+		n = mini(n, 2)
+	var plataformas: Array[Vector2i] = []
+	for y in range(s.position.y + 1, py - 2):
+		for x in range(s.position.x + 2, s.position.x + s.size.x - 2):
+			var c: Vector2i = Vector2i(x, y)
+			if m.solidos.has(c) and int(m.solidos[c]) == T.PLATAFORMA and not m.es_solido(x, y - 1) and not m.es_solido(x, y - 2):
+				plataformas.append(Vector2i(x, y - 1))
+	var usados: Array[int] = []
+	for k in n:
+		var id: String = pool[(indice_sala * 2 + k) % pool.size()]
+		var comp: int = int(CatalogoEnemigos.datos(id)["comp"])
+		var ex: int = s.position.x + 5 + int(float(k + 1) / float(n + 1) * float(maxi(1, s.size.x - 8)))
+		ex += rng.randi_range(-1, 1)
+		var ey: int = py - 1
+		if comp == CatalogoEnemigos.Comp.FLOTANTE:
+			ey = py - 1 - rng.randi_range(3, maxi(3, mini(6, s.size.y - 3)))
+		elif comp == CatalogoEnemigos.Comp.TIRADOR and not plataformas.is_empty():
+			var p: Vector2i = plataformas[rng.randi_range(0, plataformas.size() - 1)]
+			ex = p.x
+			ey = p.y
+		elif comp == CatalogoEnemigos.Comp.TIRADOR:
+			ex = s.position.x + s.size.x - 3
+		while ey > s.position.y and m.es_solido(ex, ey):
+			ey -= 1
+		if usados.has(ex):
+			ex += 2
+		usados.append(ex)
+		m.enemigo(ex, ey, id)

@@ -199,3 +199,22 @@ func deco(x: int, y: int, tipo: String, ancho: int = 1) -> void:
 ## Geiser: chorro que te lanza hacia arriba (Bosque de Algas).
 func geiser(x: int, y: int) -> void:
 	_ent("geiser", x, y)
+
+
+## Cuarto secreto: rectangulos (celdas) tapados por una "roca" falsa hasta que entras en alguno.
+## destello: celda donde brillan unas motas que delatan la entrada.
+func secreto(rects: Array[Rect2i], destello: Vector2i) -> void:
+	var lista: Array = []
+	for r in rects:
+		lista.append([r.position.x, r.position.y, r.size.x, r.size.y])
+	_ent("secreto", destello.x, destello.y, {"rects": lista})
+
+
+## Cofre (almeja) con fragmentos de luz y, opcionalmente, un objeto.
+func cofre(x: int, y: int, fragmentos: int, objeto_id: String = "") -> void:
+	_ent("cofre", x, y, {"frag": fragmentos, "obj": objeto_id})
+
+
+## Fauna inofensiva de ambiente ("peces", "cangrejos" o "medusas"); x,y = centro, ancho en celdas.
+func fauna(x: int, y: int, tipo: String, ancho: int, color: Color) -> void:
+	_ent("fauna", x, y, {"tipo": tipo, "ancho": ancho, "color": color})

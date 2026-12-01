@@ -145,6 +145,7 @@ func _correr() -> void:
 	await _pruebas_inventario()
 	await _pruebas_lore()
 	await _pruebas_detalles()
+	await _pruebas_r7()
 	print("=== RESUMEN: %d pruebas, %d fallos ===" % [resultados.size(), fallos])
 	get_tree().quit(0)
 
@@ -751,7 +752,7 @@ func _pruebas_lore() -> void:
 	await get_tree().create_timer(6.5).timeout
 	var enemigos_activos: bool = true
 	for e in get_tree().get_nodes_in_group("enemigos"):
-		if not e.can_process(): enemigos_activos = false
+		if not e.can_process() and not e.has_meta(&"dormido"): enemigos_activos = false   # los lejanos duermen (rendimiento)
 	ok("T31-cinematica-inicio", hubo and bloq and sin_tocar and not n0.jugador.bloqueado and sg.intro_vista and not is_instance_valid(cine),
 		"cinematica=%s, jugador quieto durante ella=%s, al terminar se mueve=%s, marcada como vista=%s" % [hubo, bloq and sin_tocar, not n0.jugador.bloqueado, sg.intro_vista])
 	ok("T32-cinematica-enemigos-quietos", enemigos_quietos and enemigos_activos,
@@ -814,3 +815,132 @@ func _pruebas_detalles() -> void:
 	var v3: float = r.vel_huida
 	r.free()
 	ok("T35-remanente-rapido", v1 >= 15.0 and v3 >= 34.0, "velocidad de huida: pequeno %.0f, grande %.0f" % [v1, v3])
+
+
+## Ronda 7: diversidad de enemigos, cuartos secretos y cofres, fauna, anti-atasco,
+## barreras de la arena, barras de enemigos fuera del ASCII, texto centrado y fondo de la superficie.
+func _pruebas_r7() -> void:
+	for i in NivelBase.RUTAS_NIVELES.size():
+		var n: NivelBase = (load(NivelBase.RUTAS_NIVELES[i]) as PackedScene).instantiate() as NivelBase
+		get_tree().root.add_child(n)
+		await esperar(3)
+		var tipos: Dictionary = {}
+		var total: int = 0
+		var secretos: int = 0
+		var cofres: int = 0
+		var fauna: int = 0
+		for e in n.mapa.entidades:
+			match String(e["t"]):
+				"enemigo":
+					tipos[String(e["id"])] = int(tipos.get(String(e["id"]), 0)) + 1
+					total += 1
+				"secreto": secretos += 1
+				"cofre": cofres += 1
+				"fauna": fauna += 1
+		var max_un_tipo: int = 0
+		for k in tipos: max_un_tipo = maxi(max_un_tipo, int(tipos[k]))
+		var nuevos: int = 0
+		for k in CatalogoEnemigos.ZONAS[i]:
+			if tipos.has(String(k)): nuevos += 1
+		ok("T36-diversidad-N%d" % i, tipos.size() >= 5 and float(max_un_tipo) <= float(total) * 0.45,
+			"%d enemigos de %d tipos (el mas repetido: %d); de la lista de la zona aparecen %d" % [total, tipos.size(), max_un_tipo, nuevos])
+		ok("T37-secretos-N%d" % i, secretos >= 1 and cofres >= secretos and fauna >= 4,
+			"cuartos secretos=%d, cofres=%d, grupos de fauna=%d" % [secretos, cofres, fauna])
+		if i == 1:
+			# Entrar al cuarto secreto lo revela; abrir el cofre suelta luz
+			var sec: Dictionary = {}
+			for e in n.mapa.entidades:
+				if String(e["t"]) == "secreto": sec = e; break
+			var r: Array = sec["rects"][1]
+			n.jugador.global_position = Vector2((int(r[0]) + 3) * 16.0, (int(r[1]) + int(r[3])) * 16.0 - 19.5)
+			n.jugador.velocity = Vector2.ZERO
+			await esperar(20)
+			ok("T38-secreto-revelado", n.secretos_encontrados == 1, "al entrar en la camara: secretos_encontrados=%d" % n.secretos_encontrados)
+			var cofre: CofreTesoro = null
+			for c in n.get_children():
+				if c is CofreTesoro: cofre = c; break
+			cofre.interactuar(n.jugador)
+			await esperar(5)
+			var orbes: int = 0
+			for c in n.get_children():
+				if c is OrbeLuz: orbes += 1
+			ok("T38-cofre", cofre._abierto and orbes > 0, "cofre abierto=%s, orbes de luz sueltos=%d" % [cofre._abierto, orbes])
+		if i == 3:
+			# Fondo de la superficie: en un salto (la camara sube 40 px en 0.4 s) el fondo casi no se mueve
+			var h: HorizonteSuperficie = null
+			for c in n.find_children("*", "HorizonteSuperficie", true, false): h = c
+			var y0: float = h.global_position.y
+			n.jugador.global_position.y -= 40.0
+			n.camara.reset_smoothing()
+			await get_tree().create_timer(0.4).timeout
+			var dy: float = absf(h.global_position.y - y0)
+			ok("T39-fondo-no-salta", h != null and dy < 12.0, "la camara sube 40 px y el fondo se mueve %.1f px en 0.4 s" % dy)
+			# Anti-atasco: metido en la roca -> cuenta regresiva -> reaparece en el altar
+			var celda: Vector2i = Vector2i(-1, -1)
+			for c in n.mapa.solidos.keys():
+				var p: Vector2i = c
+				var lleno: bool = true
+				for dx in range(-2, 3):
+					for dy2 in range(-3, 3):
+						if not n.mapa.es_solido(p.x + dx, p.y + dy2) or int(n.mapa.solidos.get(Vector2i(p.x + dx, p.y + dy2), 0)) == GeneradorTiles.T.PLATAFORMA:
+							lleno = false
+				if lleno and p.x > 30: celda = p; break
+			n.jugador.global_position = Vector2(celda.x * 16 + 8, celda.y * 16)
+			n.jugador.velocity = Vector2.ZERO
+			await esperar(3)
+			var embebido: bool = n.embebido_en_roca()
+			n._atasco_seg = NivelBase.SEG_ATASCO - 1
+			await get_tree().create_timer(1.3).timeout
+			var cuenta: bool = n._cuenta > 0.0
+			await get_tree().create_timer(NivelBase.SEG_CUENTA + 1.6).timeout
+			var vuelta: bool = n.jugador.global_position.distance_to(n._punto_inicio) < 24.0
+			ok("T40-anti-atasco", embebido and cuenta and vuelta,
+				"metido en la roca=%s, cuenta regresiva=%s, reaparecio en el altar=%s" % [embebido, cuenta, vuelta])
+		n.queue_free()
+		await esperar(5)
+	# Arena: si la barrera aparece encima del jugador, lo empuja hacia adentro; reiniciar la abre
+	var mundo: Node2D = Node2D.new()
+	get_tree().root.add_child(mundo)
+	var pj: PersonajeWorm = (load("res://escenas/personajes/personaje_worm/personaje.tscn") as PackedScene).instantiate() as PersonajeWorm
+	mundo.add_child(pj)
+	pj.global_position = Vector2(104, 100)
+	var arena: ArenaOleadas = ArenaOleadas.new()
+	var barreras: Array[Rect2] = [Rect2(96, 0, 16, 160), Rect2(400, 0, 16, 160)]
+	arena.configurar(Rect2(96, 0, 320, 160), [[["medusa_kelp", 15, 8]]], barreras)
+	mundo.add_child(arena)
+	await esperar(2)
+	arena._jugador = pj
+	arena._activa = true
+	arena._iniciar()
+	await esperar(4)
+	var fuera: bool = pj.global_position.x >= 112.0 + 11.0
+	var enemigos: int = arena._enemigos.size()
+	arena.reiniciar()
+	await esperar(4)
+	ok("T41-arena-barrera", fuera and enemigos == 1 and not arena._activa and arena._cuerpos.is_empty(),
+		"jugador en x=104 -> empujado a x=%.0f; oleada=%d; tras reiniciar: activa=%s, barreras=%d" % [pj.global_position.x, enemigos, arena._activa, arena._cuerpos.size()])
+	# Barras de enemigos: se dibujan en una capa encima del ASCII (capa 3), no en el mundo
+	var en: EnemigoMarino = CatalogoEnemigos.crear("cangrejo_ciego")
+	en.position = Vector2(250, 140)
+	mundo.add_child(en)
+	await esperar(2)
+	en._actualizar_barra()
+	var barras: Node = get_tree().get_first_node_in_group(&"barras_enemigos")
+	var capa_ok: bool = barras != null and (barras.get_parent() as CanvasLayer).layer == 3 and (barras as BarrasEnemigos)._lista.has(en)
+	ok("T42-barras-fuera-ascii", capa_ok, "barra registrada en CanvasLayer 3 (encima del filtro ASCII)=%s" % capa_ok)
+	# Texto del mundo: queda centrado sobre su objeto aunque el texto sea largo
+	var ancla: Node2D = Node2D.new()
+	ancla.position = Vector2(200, 100)
+	mundo.add_child(ancla)
+	var lb: Label = Label.new()
+	lb.size = Vector2(40, 10)
+	lb.position = Vector2(-20, -30)
+	ancla.add_child(lb)
+	lb.text = "E: atravesar la niebla del guardian"
+	TextoMundo.elevar(lb, Vector2(0, -25))
+	await esperar(3)
+	var centro: float = lb.position.x + lb.size.x * 0.5
+	var esperado: float = (ancla.get_global_transform_with_canvas() * Vector2(0, -25)).x
+	ok("T43-texto-centrado", absf(centro - esperado) <= 1.5, "centro del texto %.1f vs objeto %.1f" % [centro, esperado])
+	mundo.queue_free()
+	await esperar(5)

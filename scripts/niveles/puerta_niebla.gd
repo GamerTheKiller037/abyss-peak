@@ -125,7 +125,7 @@ func _crear_visual() -> void:
 	_texto.visible = false
 	_texto.z_index = 20
 	add_child(_texto)
-	TextoMundo.elevar(_texto)   # sin filtro ASCII
+	TextoMundo.elevar(_texto, _texto.position + Vector2(45, 5))   # sin filtro ASCII
 
 
 func _process(delta: float) -> void:

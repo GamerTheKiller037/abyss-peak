@@ -41,9 +41,9 @@ var _golpe_hecho: bool = false
 var _aturdido: float = 0.0
 var _t_flot: float = 0.0
 var _ancla: Vector2 = Vector2.ZERO
-var _barra_fondo: ColorRect
-var _barra: ColorRect
-var _ancho_barra: float = 20.0
+## Medidas de la barra de vida (la dibuja BarrasEnemigos encima del ASCII).
+var ancho_barra: float = 20.0
+var y_barra: float = -30.0
 
 
 func _ready() -> void:
@@ -433,28 +433,13 @@ func _particulas_muerte() -> void:
 # ---------- Barra de vida y luz ----------
 
 func _crear_barra() -> void:
-	_ancho_barra = maxf(20.0, caja.x * escala)
-	var y: float = -caja.y * escala - 14.0 * maxf(1.0, escala * 0.8)
-	_barra_fondo = ColorRect.new()
-	_barra_fondo.size = Vector2(_ancho_barra, 2.0)
-	_barra_fondo.position = Vector2(-_ancho_barra * 0.5, y)
-	_barra_fondo.color = Color(0.08, 0.08, 0.1, 0.9)
-	_barra_fondo.z_index = 20
-	_barra_fondo.visible = false
-	add_child(_barra_fondo)
-	_barra = ColorRect.new()
-	_barra.size = Vector2(_ancho_barra, 2.0)
-	_barra.position = _barra_fondo.position
-	_barra.color = Color(1.0, 0.3, 0.3)
-	_barra.z_index = 21
-	_barra.visible = false
-	add_child(_barra)
+	# La barra se dibuja en BarrasEnemigos, por encima del ASCII (aqui solo se guardan sus medidas)
+	ancho_barra = maxf(20.0, caja.x * escala)
+	y_barra = -caja.y * escala - 14.0 * maxf(1.0, escala * 0.8)
 
 
 func _actualizar_barra() -> void:
-	_barra_fondo.visible = true
-	_barra.visible = true
-	_barra.size.x = _ancho_barra * clampf(float(vida) / float(vida_max), 0.0, 1.0)
+	BarrasEnemigos.registrar(self)
 
 
 func _crear_luz() -> void:

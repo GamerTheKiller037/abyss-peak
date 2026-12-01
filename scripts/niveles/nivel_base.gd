@@ -70,6 +70,22 @@ var _t: float = 0.0
 var _punto_inicio: Vector2 = Vector2.ZERO
 var _etiqueta: Label
 var _jefe: EnemigoMarino = null
+var secretos_encontrados: int = 0
+# Anti-atasco: si el jugador intenta moverse ~10 s sin lograrlo, cuenta regresiva y vuelve al altar
+const SEG_ATASCO: int = 10
+const SEG_CUENTA: float = 5.0
+var _atasco_seg: int = 0
+var _atasco_ventana: float = 0.0
+var _atasco_intento: float = 0.0
+var _atasco_ref: Vector2 = Vector2.ZERO
+var _cuenta: float = -1.0
+var _cuenta_pos: Vector2 = Vector2.ZERO
+var _cuenta_mostrada: int = -1
+var _reapareciendo: bool = false
+# Rendimiento: lo que esta lejos de la camara no se procesa ni se dibuja (particulas, luces, enemigos)
+var _cull_particulas: Array[CPUParticles2D] = []
+var _cull_luces: Array[PointLight2D] = []
+var _cull_t: float = 1.0
 var _pie_jefe: Vector2 = Vector2.ZERO
 var _tween_texto: Tween
 
@@ -110,6 +126,7 @@ func _ready() -> void:
 	_crear_ambiente()
 	_aplicar_punto_control()
 	_crear_remanente()
+	_preparar_culling()
 	if indice_nivel == 0 and not SaveGame.intro_vista and jugador != null:
 		# Partida nueva: cinematica del despertar (el mensaje del nivel sale al terminar)
 		var cine: CinematicaInicio = CinematicaInicio.new()
@@ -341,77 +358,12 @@ func _crear_fondo_lejano() -> void:
 			_crear_horizonte()
 
 
-## La Superficie: cielo, sol, el mar a lo lejos con destellos, islas y nubes (paralaje muy lento).
+## La Superficie: fondo visto desde debajo del agua, a punto de salir (ver horizonte_superficie.gd).
 func _crear_horizonte() -> void:
-	var p: Parallax2D = Parallax2D.new()
-	p.scroll_scale = Vector2(0.12, 0.12)
-	p.z_index = -30
-	p.set_meta(&"ascii_excluir", true)
-	add_child(p)
-	var ancho_px: float = float(ancho * TAM) * 0.5 + 900.0
-	var horizonte: float = 150.0
-	var cielo: Polygon2D = Polygon2D.new()
-	cielo.polygon = PackedVector2Array([Vector2(-400, -600), Vector2(ancho_px, -600), Vector2(ancho_px, horizonte), Vector2(-400, horizonte)])
-	var arriba: Color = Color(0.35, 0.6, 0.95)
-	var abajo: Color = Color(1.0, 0.8, 0.55)
-	cielo.vertex_colors = PackedColorArray([arriba, arriba, abajo, abajo])
-	p.add_child(cielo)
-	var sol: Polygon2D = Polygon2D.new()
-	sol.polygon = TitereMarino.elipse(16, 16, 24)
-	sol.color = Color(1.0, 0.97, 0.85)
-	sol.position = Vector2(260, horizonte - 50)
-	p.add_child(sol)
-	for k in 3:
-		var halo: Polygon2D = Polygon2D.new()
-		halo.polygon = TitereMarino.elipse(26 + k * 14, 26 + k * 14, 24)
-		halo.color = Color(1.0, 0.9, 0.6, 0.15 - k * 0.04)
-		halo.position = sol.position
-		p.add_child(halo)
-	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
-	rng.seed = semilla + 99
-	for k in 14:
-		var nube: Polygon2D = Polygon2D.new()
-		var w: float = rng.randf_range(40, 110)
-		nube.polygon = PackedVector2Array([Vector2(0, 0), Vector2(w * 0.3, -6), Vector2(w * 0.7, -8), Vector2(w, 0)])
-		nube.color = Color(1.0, 0.95, 0.9, 0.55)
-		nube.position = Vector2(rng.randf_range(-300, ancho_px), rng.randf_range(-250, horizonte - 30))
-		p.add_child(nube)
-	for k in 6:
-		var isla: Polygon2D = Polygon2D.new()
-		var iw: float = rng.randf_range(50, 140)
-		var ih: float = rng.randf_range(8, 26)
-		isla.polygon = PackedVector2Array([Vector2(0, 0), Vector2(iw * 0.25, -ih * 0.7), Vector2(iw * 0.5, -ih), Vector2(iw * 0.8, -ih * 0.5), Vector2(iw, 0)])
-		isla.color = Color(0.35, 0.42, 0.55, 0.85)
-		isla.position = Vector2(rng.randf_range(-300, ancho_px), horizonte)
-		p.add_child(isla)
-	var mar: Polygon2D = Polygon2D.new()
-	mar.polygon = PackedVector2Array([Vector2(-400, horizonte), Vector2(ancho_px, horizonte), Vector2(ancho_px, horizonte + 900), Vector2(-400, horizonte + 900)])
-	var lejos: Color = Color(0.3, 0.55, 0.75)
-	var cerca: Color = Color(0.05, 0.2, 0.35)
-	mar.vertex_colors = PackedColorArray([lejos, lejos, cerca, cerca])
-	p.add_child(mar)
-	var destellos: CPUParticles2D = CPUParticles2D.new()
-	destellos.amount = 40
-	destellos.lifetime = 1.6
-	destellos.position = Vector2(ancho_px * 0.5, horizonte + 20)
-	destellos.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
-	destellos.emission_rect_extents = Vector2(ancho_px * 0.5, 18)
-	destellos.gravity = Vector2.ZERO
-	destellos.initial_velocity_min = 0.0
-	destellos.initial_velocity_max = 2.0
-	destellos.scale_amount_min = 1.0
-	destellos.scale_amount_max = 2.5
-	var g: Gradient = Gradient.new()
-	g.set_color(0, Color(1, 1, 0.9, 0.0))
-	g.add_point(0.5, Color(1, 1, 0.9, 0.9))
-	g.set_color(1, Color(1, 1, 0.9, 0.0))
-	destellos.color_ramp = g
-	p.add_child(destellos)
-	# El horizonte no recibe las luces del nivel (si no, las antorchas dibujan circulos sobre el mar)
-	var sin_luz: CanvasItemMaterial = CanvasItemMaterial.new()
-	sin_luz.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
-	for h in p.get_children():
-		(h as CanvasItem).material = sin_luz
+	var h: HorizonteSuperficie = HorizonteSuperficie.new()
+	h.ancho_px = float(ancho * TAM)
+	h.semilla = semilla
+	add_child(h)
 
 
 # ---------- Entidades ----------
@@ -447,6 +399,7 @@ func _crear_entidad(e: Dictionary) -> void:
 			if es_jefe:
 				enemigo.derrotado.connect(_on_jefe_derrotado)
 				_jefe = enemigo
+				enemigo.set_meta(&"es_jefe", true)
 				_pie_jefe = pie
 			elif not (enemigo is MiniJefe):
 				enemigo.set_meta(&"comun", true)
@@ -478,6 +431,23 @@ func _crear_entidad(e: Dictionary) -> void:
 			add_child(cor)
 		"arena":
 			_crear_arena(e)
+		"secreto":
+			_crear_secreto(e)
+		"fauna":
+			var fa: Fauna = Fauna.new()
+			fa.tipo = String(e["tipo"])
+			fa.ancho = float(e["ancho"]) * TAM
+			fa.color = e["color"]
+			fa.semilla = int(e["x"]) * 131 + int(e["y"])
+			fa.position = pie + (Vector2(0, -TAM * 0.5) if fa.tipo != "cangrejos" else Vector2.ZERO)
+			add_child(fa)
+		"cofre":
+			var cofre: CofreTesoro = CofreTesoro.new()
+			cofre.fragmentos = int(e.get("frag", 150))
+			cofre.objeto = String(e.get("obj", ""))
+			cofre.position = pie
+			cofre.z_index = 2
+			add_child(cofre)
 		"mercader":
 			var merc: Mercader = Mercader.new()
 			merc.indice_nivel = indice_nivel
@@ -553,6 +523,69 @@ func _crear_antorcha(pos: Vector2, color: Color, energia_base: float, escala_bas
 	luz.texture_scale = escala
 	raiz.add_child(luz)
 	_luces.append({"luz": luz, "base": energia, "fase": randf() * TAU, "llama": llama})
+
+
+## Cuarto secreto: una capa de "roca" sin colision tapa el pozo y la camara; al entrar se desvanece.
+func _crear_secreto(e: Dictionary) -> void:
+	var capa: TileMapLayer = TileMapLayer.new()
+	capa.tile_set = tileset
+	capa.collision_enabled = false
+	capa.z_index = 9          # tapa adornos, cofre y bordes, pero no al jugador
+	var areas: Array[Area2D] = []
+	for r in e["rects"]:
+		var rx: int = int(r[0])
+		var ry: int = int(r[1])
+		var rw: int = int(r[2])
+		var rh: int = int(r[3])
+		for y in range(ry, ry + rh):
+			var tile: int = _roca_vecina(rx - 1, y)
+			for x in range(rx, rx + rw):
+				capa.set_cell(Vector2i(x, y), 0, Vector2i(tile, 0))
+		var area: Area2D = _crear_area(Rect2(rx * TAM + 4.0, ry * TAM, rw * TAM - 8.0, rh * TAM), 32)
+		areas.append(area)
+	add_child(capa)
+	AsciiPost.marcar(capa, AsciiPost.CAPA_TERRENO)
+	var motas: CPUParticles2D = null
+	if int(e["x"]) >= 0:
+		motas = CPUParticles2D.new()
+		motas.amount = 5
+		motas.lifetime = 1.5
+		motas.position = Vector2(int(e["x"]) * TAM + 8.0, int(e["y"]) * TAM - 1.0)
+		motas.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
+		motas.emission_rect_extents = Vector2(20, 1)
+		motas.direction = Vector2(0, -1)
+		motas.spread = 15.0
+		motas.gravity = Vector2(0, -4)
+		motas.initial_velocity_min = 3.0
+		motas.initial_velocity_max = 8.0
+		motas.color = Color(1.0, 0.88, 0.5, 0.75)
+		motas.z_index = 12
+		add_child(motas)
+	var revelar: Callable = func(body: Node2D) -> void:
+		if not (body is PersonajeWorm) or capa.has_meta(&"revelado"):
+			return
+		capa.set_meta(&"revelado", true)
+		Sonidos.reproducir(&"magia", -6.0, 0.0)
+		Juice.destello(self, body.global_position, Color(1.0, 0.9, 0.6), 3.0, 1.2)
+		_mostrar_mensaje("Has encontrado un cuarto secreto", 3.0)
+		secretos_encontrados += 1
+		var tw: Tween = capa.create_tween()
+		tw.tween_property(capa, "modulate:a", 0.0, 0.7)
+		tw.tween_callback(capa.queue_free)
+		if motas != null and is_instance_valid(motas):
+			motas.emitting = false
+	for a in areas:
+		a.body_entered.connect(revelar)
+
+
+## Bloque de roca mas cercano en la fila (para que la tapa del secreto se vea igual que la pared).
+func _roca_vecina(x: int, y: int) -> int:
+	for d in range(0, 12):
+		for xx in [x - d, x + d + 1]:
+			var c: Vector2i = Vector2i(xx, y)
+			if mapa.solidos.has(c) and int(mapa.solidos[c]) != T.PLATAFORMA:
+				return int(mapa.solidos[c])
+	return T.PIEDRA
 
 
 func _crear_area(rect: Rect2, mascara: int) -> Area2D:
@@ -738,15 +771,158 @@ func _process(delta: float) -> void:
 	_t += delta
 	_actualizar_cueva(delta)
 	_mirar_adelante(delta)
+	_culling(delta)
 	for d in _luces:
 		var luz: PointLight2D = d["luz"] as PointLight2D
-		if not is_instance_valid(luz):
+		if not is_instance_valid(luz) or not luz.enabled:
 			continue
 		var f: float = float(d["fase"])
 		luz.energy = float(d["base"]) * (1.0 + 0.10 * sin(_t * 9.0 + f) + 0.06 * sin(_t * 23.0 + f * 2.0))
 		var llama: Polygon2D = d["llama"] as Polygon2D
 		if llama != null:
 			llama.scale = Vector2(1.0 + 0.08 * sin(_t * 13.0 + f), 1.0 + 0.15 * sin(_t * 17.0 + f))
+
+
+## Junta las particulas y luces fijas del nivel (antorchas, motas de adornos, geiseres...).
+## Lo que cuelga de la camara (ambiente) o del jugador se queda siempre activo.
+func _preparar_culling() -> void:
+	_cull_particulas.clear()
+	_cull_luces.clear()
+	for n in find_children("*", "CPUParticles2D", true, false):
+		var p: CPUParticles2D = n as CPUParticles2D
+		if p.one_shot or _cuelga_de_jugador(p):
+			continue
+		_cull_particulas.append(p)
+	for n in find_children("*", "PointLight2D", true, false):
+		var l: PointLight2D = n as PointLight2D
+		if _cuelga_de_jugador(l):
+			continue
+		_cull_luces.append(l)
+	_cull_t = 1.0
+
+
+func _cuelga_de_jugador(n: Node) -> bool:
+	var p: Node = n.get_parent()
+	while p != null and p != self:
+		if p is PersonajeWorm or p is Camera2D or p is HorizonteSuperficie or p is EnemigoMarino:
+			return true
+		p = p.get_parent()
+	return false
+
+
+## Cada 0.2 s: apaga particulas, luces y enemigos lejanos a la camara y enciende los cercanos.
+## Las particulas y luces fuera de pantalla seguian calculandose en cada frame (en niveles 6 veces
+## mas largos eran cientos); los enemigos lejanos se "duermen" hasta que te acercas.
+func _culling(delta: float) -> void:
+	_cull_t += delta
+	if _cull_t < 0.2:
+		return
+	_cull_t = 0.0
+	var cam: Camera2D = get_viewport().get_camera_2d()
+	if cam == null:
+		return
+	var c: Vector2 = cam.get_screen_center_position()
+	for i in range(_cull_particulas.size() - 1, -1, -1):
+		var p: CPUParticles2D = _cull_particulas[i]
+		if not is_instance_valid(p):
+			_cull_particulas.remove_at(i)
+			continue
+		var d: Vector2 = (p.global_position - c).abs()
+		var cerca: bool = d.x < 400.0 and d.y < 280.0
+		if p.visible != cerca:
+			p.visible = cerca
+			p.process_mode = Node.PROCESS_MODE_INHERIT if cerca else Node.PROCESS_MODE_DISABLED
+	for i in range(_cull_luces.size() - 1, -1, -1):
+		var l: PointLight2D = _cull_luces[i]
+		if not is_instance_valid(l):
+			_cull_luces.remove_at(i)
+			continue
+		var dl: Vector2 = (l.global_position - c).abs()
+		var on: bool = dl.x < 480.0 and dl.y < 360.0
+		if l.enabled != on:
+			l.enabled = on
+	for n in get_tree().get_nodes_in_group("enemigos"):
+		var e: EnemigoMarino = n as EnemigoMarino
+		if e == null or e.get_parent() != self:
+			continue
+		var de: Vector2 = (e.global_position - c).abs()
+		var lejos: bool = de.x > 560.0 or de.y > 380.0
+		if lejos and not e.has_meta(&"dormido") and e.process_mode != Node.PROCESS_MODE_DISABLED:
+			e.set_meta(&"dormido", true)
+			e.process_mode = Node.PROCESS_MODE_DISABLED
+		elif not lejos and e.has_meta(&"dormido"):
+			e.remove_meta(&"dormido")
+			e.process_mode = Node.PROCESS_MODE_INHERIT
+
+
+## Anti-atasco: cada segundo mira si el jugador intento moverse (o esta metido dentro de la roca)
+## y casi no se movio. Tras SEG_ATASCO segundos asi, cuenta regresiva de SEG_CUENTA s (moverse la
+## cancela) y reaparece en el ultimo altar (o en el inicio del nivel).
+func _vigilar_atasco(delta: float) -> void:
+	if jugador == null or not is_instance_valid(jugador) or jugador._muerto or jugador.bloqueado or _reapareciendo:
+		_atasco_seg = 0
+		return
+	var intento: bool = Input.is_action_pressed("izquierda") or Input.is_action_pressed("derecha") \
+			or Input.is_action_pressed("saltar")
+	_atasco_ventana += delta
+	if intento:
+		_atasco_intento += delta
+	if _atasco_ventana >= 1.0:
+		var movido: float = jugador.global_position.distance_to(_atasco_ref)
+		if (_atasco_intento > 0.5 and movido < 10.0) or embebido_en_roca():
+			_atasco_seg += 1
+		else:
+			_atasco_seg = 0
+		_atasco_ref = jugador.global_position
+		_atasco_ventana = 0.0
+		_atasco_intento = 0.0
+	if _cuenta < 0.0:
+		if _atasco_seg >= SEG_ATASCO:
+			_cuenta = SEG_CUENTA
+			_cuenta_pos = jugador.global_position
+			_cuenta_mostrada = -1
+		return
+	# Cuenta regresiva en marcha
+	if jugador.global_position.distance_to(_cuenta_pos) > 40.0:
+		_cuenta = -1.0
+		_atasco_seg = 0
+		_mostrar_mensaje("", 0.1)
+		return
+	_cuenta -= delta
+	var seg: int = int(ceil(_cuenta))
+	if seg != _cuenta_mostrada and seg > 0:
+		_cuenta_mostrada = seg
+		_mostrar_mensaje("Te quedaste atascado. Vuelves al ultimo altar en %d...  (muevete para cancelar)" % seg, 1.2)
+		Sonidos.reproducir(&"ui_mover", -6.0, 0.0)
+	if _cuenta <= 0.0:
+		_cuenta = -1.0
+		_reaparecer_por_atasco()
+
+
+## true si el cuerpo del jugador esta metido en la roca (no puede moverse hacia ningun lado).
+func embebido_en_roca() -> bool:
+	var xf: Transform2D = jugador.global_transform
+	return jugador.test_move(xf, Vector2(0, -2)) and jugador.test_move(xf, Vector2(0, 2)) \
+			and jugador.test_move(xf, Vector2(-2, 0)) and jugador.test_move(xf, Vector2(2, 0))
+
+
+func _reaparecer_por_atasco() -> void:
+	_reapareciendo = true
+	_atasco_seg = 0
+	jugador.bloqueado = true
+	await Fundido.cubrir(get_tree(), 0.4)
+	if is_instance_valid(jugador):
+		jugador.global_position = _punto_inicio
+		jugador.velocity = Vector2.ZERO
+		jugador.bloqueado = false
+		if camara != null:
+			camara.reset_smoothing()
+	for a in get_tree().get_nodes_in_group("arenas"):
+		(a as ArenaOleadas).reiniciar()
+	_atasco_ref = _punto_inicio
+	_mostrar_mensaje("Has vuelto al ultimo altar", 2.5)
+	await Fundido.descubrir(get_tree(), 0.6)
+	_reapareciendo = false
 
 
 ## La camara se adelanta un poco hacia donde mira el jugador y baja al caer rapido
@@ -760,7 +936,8 @@ func _mirar_adelante(delta: float) -> void:
 	camara.position = camara.position.lerp(objetivo, clampf(delta * 1.8, 0.0, 1.0))
 
 
-func _physics_process(_delta: float) -> void:
+func _physics_process(delta: float) -> void:
+	_vigilar_atasco(delta)
 	# Si el jugador cae fuera del mapa, reaparece al inicio con un pequeno castigo
 	if jugador != null and jugador.global_position.y > float(alto * TAM) + 96.0:
 		jugador.global_position = _punto_inicio
