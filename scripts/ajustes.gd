@@ -45,6 +45,7 @@ const ACCIONES_EXTRA: Dictionary = {
 	"frasco_esencia": [KEY_R],
 	"usar_objeto": [KEY_F],
 	"cambiar_objeto": [KEY_TAB],
+	"pantalla_completa": [KEY_F11],
 }
 
 
@@ -57,6 +58,10 @@ func _crear_acciones() -> void:
 			var tecla: InputEventKey = InputEventKey.new()
 			tecla.physical_keycode = k
 			InputMap.action_add_event(accion, tecla)
+	var alt_enter: InputEventKey = InputEventKey.new()
+	alt_enter.physical_keycode = KEY_ENTER
+	alt_enter.alt_pressed = true
+	InputMap.action_add_event("pantalla_completa", alt_enter)
 	# La rueda del raton tambien cambia de objeto
 	var rueda: InputEventMouseButton = InputEventMouseButton.new()
 	rueda.button_index = MOUSE_BUTTON_WHEEL_DOWN
@@ -95,14 +100,37 @@ func aplicar() -> void:
 	_volumen(&"Master", vol_maestro)
 	_volumen(BUS_MUSICA, vol_musica)
 	_volumen(BUS_EFECTOS, vol_efectos)
-	if DisplayServer.get_name() != "headless":
-		var modo: DisplayServer.WindowMode = DisplayServer.WINDOW_MODE_FULLSCREEN if pantalla_completa \
-			else DisplayServer.WINDOW_MODE_WINDOWED
-		if DisplayServer.window_get_mode() != modo:
-			DisplayServer.window_set_mode(modo)
+	_aplicar_pantalla()
 	AsciiPost.activo_global = ascii_activo
 	AsciiPost.escala_celda_global = escala_celda
 	cambiado.emit()
+
+
+## Pantalla completa. Se cambia en la ventana raiz (get_window), que es lo que Godot 4.7
+## respeta mejor. Ojo: si el juego corre INCRUSTADO en el editor (pestana "Juego"), Godot ignora
+## el cambio de modo de ventana; ver en_editor_incrustado().
+func _aplicar_pantalla() -> void:
+	if DisplayServer.get_name() == "headless" or not is_inside_tree():
+		return
+	var w: Window = get_tree().root
+	if pantalla_completa:
+		if w.mode != Window.MODE_FULLSCREEN and w.mode != Window.MODE_EXCLUSIVE_FULLSCREEN:
+			w.mode = Window.MODE_FULLSCREEN
+	elif w.mode == Window.MODE_FULLSCREEN or w.mode == Window.MODE_EXCLUSIVE_FULLSCREEN:
+		w.mode = Window.MODE_WINDOWED
+
+
+static func en_editor_incrustado() -> bool:
+	return Engine.is_embedded_in_editor()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	# F11 o Alt+Enter: alternar pantalla completa desde cualquier parte
+	if event.is_action_pressed("pantalla_completa"):
+		pantalla_completa = not pantalla_completa
+		aplicar()
+		guardar()
+		get_viewport().set_input_as_handled()
 
 
 func _volumen(bus: StringName, lineal: float) -> void:

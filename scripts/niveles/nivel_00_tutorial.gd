@@ -107,7 +107,7 @@ func _disenar(m: MapaNivel) -> void:
 
 	# --- Pistas ---
 	m.pista(4, 50, 10, 4, "A / D: moverse     Espacio: saltar     Clic derecho: dash")
-	m.pista(22, 50, 6, 4, "E: tomar el cascaron (lo controlas como una armadura).  E otra vez: soltarlo")
+	m.pista(22, 50, 6, 4, "E: tomar el cascaron (lo controlas como una armadura).  Manten E: soltarlo")
 	m.pista(34, 50, 8, 4, "Clic izquierdo: espada (W / S cambian la direccion)     Shift: magia oscura")
 	m.pista(53, 50, 8, 4, "Sube por las plataformas. Los pisos delgados se atraviesan desde abajo.")
 	m.pista(52, 10, 4, 4, "Derrota al Guardian Hundido para abrir el portal.")

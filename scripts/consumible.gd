@@ -38,6 +38,24 @@ func _ready() -> void:
 	_luz.color = IconosObjetos.COLOR_ESENCIA if tipo == Tipo.ESENCIA else (IconosObjetos.COLOR_VIDA if tipo == Tipo.VIDA else Color(0.8, 0.95, 1.0))
 	add_child(_luz)
 	_t = randf() * TAU
+	# Destellos que suben del objeto (se ve desde lejos que hay algo que recoger)
+	var brillo: CPUParticles2D = CPUParticles2D.new()
+	brillo.amount = 5
+	brillo.lifetime = 1.2
+	brillo.emission_shape = CPUParticles2D.EMISSION_SHAPE_SPHERE
+	brillo.emission_sphere_radius = 5.0
+	brillo.direction = Vector2(0, -1)
+	brillo.spread = 30.0
+	brillo.initial_velocity_min = 4.0
+	brillo.initial_velocity_max = 10.0
+	brillo.gravity = Vector2.ZERO
+	var rg: Gradient = Gradient.new()
+	rg.set_color(0, Color(_luz.color, 0.0))
+	rg.add_point(0.3, Color(_luz.color.lerp(Color.WHITE, 0.5), 0.9))
+	rg.set_color(1, Color(_luz.color, 0.0))
+	brillo.color_ramp = rg
+	brillo.z_index = 7
+	add_child(brillo)
 
 
 func _process(delta: float) -> void:

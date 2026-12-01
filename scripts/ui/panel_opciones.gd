@@ -36,7 +36,13 @@ func _ready() -> void:
 	_casilla(izq, "Pausa breve al golpear", Ajustes.hit_stop, func(b: bool) -> void: Ajustes.hit_stop = b)
 
 	der.add_child(MenuEstilo.subtitulo("Video"))
-	_casilla(der, "Pantalla completa", Ajustes.pantalla_completa, func(b: bool) -> void: Ajustes.pantalla_completa = b)
+	_casilla(der, "Pantalla completa (F11)", Ajustes.pantalla_completa, func(b: bool) -> void: Ajustes.pantalla_completa = b)
+	if Ajustes.en_editor_incrustado():
+		var aviso: Label = MenuEstilo.etiqueta("En la pestana Juego del editor no funciona: usa F5 con 'Incrustar' apagado", 6)
+		aviso.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		aviso.custom_minimum_size = Vector2(120, 0)
+		aviso.add_theme_color_override("font_color", Color(1.0, 0.8, 0.45))
+		der.add_child(aviso)
 	_casilla(der, "Efecto ASCII (F9)", Ajustes.ascii_activo, func(b: bool) -> void: Ajustes.ascii_activo = b)
 	der.add_child(MenuEstilo.etiqueta("Tamano de caracteres"))
 	_deslizador(der, "", inverse_lerp(0.75, 1.5, Ajustes.escala_celda),

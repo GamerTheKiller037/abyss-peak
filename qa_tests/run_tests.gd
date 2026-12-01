@@ -177,14 +177,14 @@ func _pruebas_beta() -> void:
 	var distintas: bool = true
 	var menu_w: AudioStreamWAV = son.generar_musica_ya(-1)
 	var firmas: Array = [menu_w.data.slice(20000, 20064)]
-	for z in 4:
+	for z in [0, 1, 2, 3, 100, 101, 102, 103]:
 		var t0: int = Time.get_ticks_msec()
 		var w: AudioStreamWAV = son.generar_musica_ya(z)
 		tiempos.append(Time.get_ticks_msec() - t0)
 		var firma: PackedByteArray = w.data.slice(20000, 20064)
 		if firmas.has(firma): distintas = false
 		firmas.append(firma)
-	ok("T11-musica", distintas, "menu y 4 niveles con musica distinta; generacion por nivel (en segundo plano) %s ms" % str(tiempos))
+	ok("T11-musica", distintas, "menu + 8 pistas de nivel (pieza y ambiente por nivel) todas distintas; generacion (en segundo plano) %s ms" % str(tiempos))
 	son.detener_musica()
 
 	# T12 minijefes por zona, altares y descanso
@@ -523,6 +523,23 @@ func _pruebas_inventario() -> void:
 	r2.free()
 	r3.free()
 	ok("T22-hud", nivel.get_children().any(func(h: Node) -> bool: return h is HudInventario), "HUD de inventario presente")
+	# T23 soltar el cascaron: un toque de E no lo suelta, mantenerla 0.6 s si
+	pj.cascaron_cercano = null
+	pj.altar_cercano = null
+	pj._aplicar_forma(1, 0.0)
+	Input.action_press("interactuar")
+	await esperar(2)
+	Input.action_release("interactuar")
+	await esperar(30)
+	var sigue_tras_toque: bool = pj.forma == FormaStats.Forma.CASCARON_1
+	Input.action_press("interactuar")
+	await esperar(2)
+	await get_tree().create_timer(0.8).timeout
+	Input.action_release("interactuar")
+	await esperar(2)
+	ok("T23-soltar-mantener", sigue_tras_toque and pj.forma == FormaStats.Forma.BASE,
+		"toque de E: sigue con cascaron=%s; mantener 0.6 s: queda como parasito=%s" % [sigue_tras_toque, pj.forma == FormaStats.Forma.BASE])
+	ok("T23-pantalla-completa", InputMap.has_action("pantalla_completa") and InputMap.action_get_events("pantalla_completa").size() == 2, "F11 y Alt+Enter alternan pantalla completa")
 	nivel.queue_free()
 	inv.reiniciar()
 	igd.reiniciar_partida()

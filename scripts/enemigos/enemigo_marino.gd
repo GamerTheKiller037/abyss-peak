@@ -356,6 +356,12 @@ func recibir_dano(cantidad: int) -> void:
 		return
 	vida -= cantidad
 	titere.destellar()
+	# Chispas en la direccion del golpe + destello breve con el color del enemigo
+	var dir_golpe: Vector2 = Vector2.UP
+	if jugador != null and is_instance_valid(jugador):
+		dir_golpe = (_centro() - _centro_jugador()).normalized()
+	Juice.chispas(get_parent(), _centro(), dir_golpe, datos["c2"])
+	Juice.destello(get_parent(), _centro(), datos["c2"], 1.2, 0.8)
 	# Juice opcional (se desactiva en Opciones > Accesibilidad)
 	EfectosCamara.sacudir(get_tree(), 1.2, 0.10)
 	EfectosCamara.pausa_golpe(get_tree(), 0.04)
@@ -414,6 +420,8 @@ func _soltar_botin() -> void:
 
 
 func _particulas_muerte() -> void:
+	Juice.destello(get_parent(), _centro(), datos["c2"], 3.0 if resistente else 2.0, 1.6)
+	Juice.burbujas(get_parent(), _centro(), 8 if resistente else 4)
 	var p: CPUParticles2D = CPUParticles2D.new()
 	p.texture = GeneradorTiles.textura_luz()
 	p.amount = 16

@@ -56,29 +56,68 @@ func reproducir(nombre: StringName, volumen_db: float = 0.0, variacion_tono: flo
 
 
 ## Musica ambiental por zona: -1 = menu, 0..3 = niveles. Generada la primera vez y cacheada.
+## Musica: -1 = menu, 0..3 = niveles. Cada nivel tiene DOS pistas propias que se alternan con un
+## fundido cruzado cada ~70 s: un ambiente al estilo del menu (pista 100+zona) y su pieza (pista zona).
+## Se generan en segundo plano para no trabar la carga. Un .ogg en res://assets/audio/ las reemplaza.
+const SEG_POR_PISTA: float = 72.0
+
+var _musica_b: AudioStreamPlayer
+var _lista: Array[int] = []
+var _indice_lista: int = 0
+var _t_pista: float = 0.0
+
+
 func musica_zona(zona: int) -> void:
-	if zona == _zona_actual and _musica.playing:
+	if zona == _zona_actual and (_musica.playing or not _lista.is_empty()):
 		return
 	_zona_actual = zona
-	var ruta: String = "res://assets/audio/musica_%d.ogg" % zona
-	var s: AudioStream = null
-	if ResourceLoader.exists(ruta):
-		s = load(ruta) as AudioStream
-	elif _musica_cache.has(zona):
-		s = _musica_cache[zona]
-	elif zona < 0:
-		_musica_cache[zona] = _generar_musica(zona)   # el menu (el que te gusto) se queda igual
-		s = _musica_cache[zona]
+	_t_pista = 0.0
+	_indice_lista = 0
+	if zona < 0:
+		_lista.assign([zona])
 	else:
-		# Cada nivel tiene su propia pieza. Se genera en segundo plano para no trabar la carga.
-		_musica.stop()
-		if not _generando.has(zona):
-			_generando[zona] = true
-			_tareas.append(WorkerThreadPool.add_task(func() -> void:
-				var w: AudioStreamWAV = _generar_musica_nivel(zona)
-				_musica_lista.call_deferred(zona, w)))
+		_lista.assign([100 + zona, zona])
+	_musica.stop()
+	if _musica_b != null:
+		_musica_b.stop()
+	_pedir(_lista[0], true)
+	if _lista.size() > 1:
+		_pedir(_lista[1], false)   # la segunda se prepara mientras suena la primera
+
+
+func _ruta_pista(clave: int) -> String:
+	if clave >= 100:
+		return "res://assets/audio/musica_%d_ambiente.ogg" % (clave - 100)
+	return "res://assets/audio/musica_%d.ogg" % clave
+
+
+func _pedir(clave: int, tocar_al_tener: bool) -> void:
+	var ruta: String = _ruta_pista(clave)
+	if ResourceLoader.exists(ruta):
+		_musica_cache[clave] = load(ruta) as AudioStream
+	if _musica_cache.has(clave):
+		if tocar_al_tener:
+			_tocar(_musica_cache[clave])
 		return
-	_tocar(s)
+	if clave == -1:
+		_musica_cache[clave] = _generar_musica(-1)   # el menu (el que te gusto) se queda igual
+		if tocar_al_tener:
+			_tocar(_musica_cache[clave])
+		return
+	if _generando.has(clave):
+		return
+	_generando[clave] = true
+	_tareas.append(WorkerThreadPool.add_task(func() -> void:
+		var w: AudioStreamWAV = _generar_clave(clave)
+		_musica_lista.call_deferred(clave, w)))
+
+
+func _generar_clave(clave: int) -> AudioStreamWAV:
+	if clave >= 100:
+		return _generar_ambiente(clave - 100)
+	if clave < 0:
+		return _generar_musica(clave)
+	return _generar_musica_nivel(clave)
 
 
 func _tocar(s: AudioStream) -> void:
@@ -87,22 +126,53 @@ func _tocar(s: AudioStream) -> void:
 	_musica.play()
 
 
-func _musica_lista(zona: int, w: AudioStreamWAV) -> void:
-	_musica_cache[zona] = w
-	_generando.erase(zona)
-	if zona == _zona_actual:
+func _musica_lista(clave: int, w: AudioStreamWAV) -> void:
+	_musica_cache[clave] = w
+	_generando.erase(clave)
+	if not _lista.is_empty() and _lista[_indice_lista] == clave and not _musica.playing:
 		_tocar(w)
 
 
-## Genera la musica de un nivel sin reproducirla (para pruebas). Devuelve el stream.
-func generar_musica_ya(zona: int) -> AudioStreamWAV:
-	if not _musica_cache.has(zona):
-		_musica_cache[zona] = _generar_musica_nivel(zona) if zona >= 0 else _generar_musica(zona)
-	return _musica_cache[zona]
+func _process(delta: float) -> void:
+	if _lista.size() < 2 or not _musica.playing:
+		return
+	_t_pista += delta
+	if _t_pista < SEG_POR_PISTA:
+		return
+	var siguiente: int = _lista[(_indice_lista + 1) % _lista.size()]
+	if not _musica_cache.has(siguiente):
+		return
+	# Fundido cruzado de 4 s hacia la otra pista del nivel
+	_t_pista = 0.0
+	_indice_lista = (_indice_lista + 1) % _lista.size()
+	if _musica_b == null:
+		_musica_b = AudioStreamPlayer.new()
+		_musica_b.bus = &"Musica"
+		add_child(_musica_b)
+	var saliente: AudioStreamPlayer = _musica
+	_musica = _musica_b
+	_musica_b = saliente
+	_musica.stream = _musica_cache[siguiente]
+	_musica.volume_db = -40.0
+	_musica.play()
+	var tw: Tween = create_tween().set_parallel(true)
+	tw.tween_property(_musica, "volume_db", -6.0, 4.0)
+	tw.tween_property(saliente, "volume_db", -40.0, 4.0)
+	tw.chain().tween_callback(saliente.stop)
+
+
+## Genera una pista sin reproducirla (para pruebas). clave: -1 menu, 0..3 pieza, 100..103 ambiente.
+func generar_musica_ya(clave: int) -> AudioStreamWAV:
+	if not _musica_cache.has(clave):
+		_musica_cache[clave] = _generar_clave(clave)
+	return _musica_cache[clave]
 
 
 func detener_musica() -> void:
 	_musica.stop()
+	if _musica_b != null:
+		_musica_b.stop()
+	_lista.clear()
 	_zona_actual = -99
 
 
@@ -493,3 +563,61 @@ func _generar_musica_nivel(zona: int) -> AudioStreamWAV:
 	for i in n:
 		out[i] = out[i] * g
 	return _wav(out, true, FREC_MUSICA)
+
+
+# ---------- Ambientes al estilo del menu, uno distinto por nivel (1-dic) ----------
+# Misma receta que la musica del menu (acorde grave que respira + "agua" filtrada), pero cada nivel
+# con su tonalidad, su respiracion y una textura propia:
+#  0 Ruinas: re menor, eco de campana lejana cada 8 s.
+#  1 Abismo: si bemol muy grave, quinta hueca y un pulso lento casi inaudible.
+#  2 Algas: sol mayor con novena, brillo agudo que ondula como luz entre algas.
+#  3 Superficie: mi mayor abierto, mas aire y un "viento" que sube y baja.
+func _generar_ambiente(zona: int) -> AudioStreamWAV:
+	const FREC: int = 11025
+	const DUR: float = 32.0
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = 4400 + zona * 91
+	var raiz: float = [73.4, 58.3, 98.0, 82.4][clampi(zona, 0, 3)]
+	var acordes: Array = [[1.0, 1.189, 1.498, 2.0], [1.0, 1.498, 2.0, 2.997],
+		[1.0, 1.26, 1.498, 2.245], [1.0, 1.498, 2.0, 2.52]]
+	var acorde: Array[float] = []
+	acorde.assign(acordes[clampi(zona, 0, 3)])
+	var n: int = int(DUR * FREC)
+	var out: PackedFloat32Array = PackedFloat32Array()
+	out.resize(n)
+	var prev: float = 0.0
+	var prev2: float = 0.0
+	for i in n:
+		var t: float = float(i) / FREC
+		var s2: float = 0.0
+		for k in acorde.size():
+			var f: float = roundf(raiz * acorde[k] * DUR) / DUR
+			var lfo: float = 0.55 + 0.45 * sin(TAU * t * (k + 1) / DUR + zona)
+			s2 += sin(TAU * f * t) * lfo / (k + 1.5)
+		prev = lerpf(prev, rng.randf_range(-1.0, 1.0), 0.04)
+		prev2 = lerpf(prev2, prev, 0.2)
+		var olas: float = 0.5 + 0.5 * sin(TAU * t * 2.0 / DUR)
+		var v: float = s2 * 0.32 + prev * 0.5 * olas
+		match zona:
+			0:
+				var dt: float = fmod(t, 8.0)
+				var fb: float = roundf(raiz * 4.0 * DUR) / DUR
+				v += (sin(TAU * fb * dt) + 0.4 * sin(TAU * fb * 2.76 * dt)) * exp(-dt / 1.8) * 0.08
+			1:
+				var fase: float = fmod(t, 4.0)
+				v += sin(TAU * (roundf(raiz * 0.5 * DUR) / DUR) * t) * exp(-fase / 0.5) * 0.12
+			2:
+				var fh: float = roundf(raiz * 8.0 * DUR) / DUR
+				v += sin(TAU * fh * t) * (0.5 + 0.5 * sin(TAU * t * 4.0 / DUR)) * 0.025
+			_:
+				v += prev2 * (0.5 + 0.5 * sin(TAU * t * 3.0 / DUR)) * 0.35
+		out[i] = v
+	var pico: float = 0.001
+	var suma: float = 0.0
+	for x in out:
+		pico = maxf(pico, absf(x))
+		suma += x * x
+	var g: float = minf(0.1 / maxf(sqrt(suma / n), 0.0001), 0.85 / pico)
+	for i in n:
+		out[i] *= g
+	return _wav(out, true, FREC)

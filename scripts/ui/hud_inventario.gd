@@ -31,6 +31,7 @@ var _orbe: Node2D
 var _t: float = 0.0
 var _vida_antes: int = -1
 var _esencia_antes: int = -1
+var _vineta: TextureRect
 
 
 func _ready() -> void:
@@ -78,6 +79,27 @@ func _ready() -> void:
 	_avisos.add_theme_constant_override("separation", 0)
 	_avisos.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_raiz.add_child(_avisos)
+
+	# Vinieta roja que late cuando queda poca vida (por debajo del 30%)
+	var g: Gradient = Gradient.new()
+	g.set_color(0, Color(0.6, 0.0, 0.05, 0.0))
+	g.add_point(0.6, Color(0.6, 0.0, 0.05, 0.0))
+	g.set_color(1, Color(0.6, 0.0, 0.05, 0.55))
+	var tex: GradientTexture2D = GradientTexture2D.new()
+	tex.gradient = g
+	tex.fill = GradientTexture2D.FILL_RADIAL
+	tex.fill_from = Vector2(0.5, 0.5)
+	tex.fill_to = Vector2(1.05, 0.5)
+	tex.width = 128
+	tex.height = 72
+	_vineta = TextureRect.new()
+	_vineta.texture = tex
+	_vineta.stretch_mode = TextureRect.STRETCH_SCALE
+	_vineta.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_vineta.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_vineta.modulate.a = 0.0
+	_raiz.add_child(_vineta)
+	_raiz.move_child(_vineta, 0)
 
 	_mostrado = float(Inventario.fragmentos)
 	Inventario.cambiado.connect(_refrescar)
@@ -218,3 +240,6 @@ func _process(delta: float) -> void:
 	if _suma_t <= 0.0 or real < _mostrado:
 		_mostrado = move_toward(_mostrado, real, maxf(40.0, absf(real - _mostrado) * 4.0) * delta)
 	_contador.text = str(int(round(_mostrado)))
+	var poca: bool = InGameData.vida > 0 and float(InGameData.vida) <= float(InGameData.vida_max) * 0.3
+	var objetivo: float = (0.55 + 0.35 * sin(_t * 4.0)) if poca else 0.0
+	_vineta.modulate.a = move_toward(_vineta.modulate.a, objetivo, delta * 2.0)

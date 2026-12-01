@@ -126,6 +126,9 @@ func _physics_process(delta: float) -> void:
 
 	# Estado del suelo + coyote de suelo
 	if is_on_floor():
+		if not was_on_floor and _vel_caida > 140.0:
+			# Aterrizaje: polvo proporcional a la caida
+			Juice.polvo(get_parent(), global_position + Vector2(0, 19.5), clampf(_vel_caida / 300.0, 0.6, 1.8))
 		can_double_jump = true
 		doble_salto_animacion = false
 	elif was_on_floor and velocity.y >= 0.0:
@@ -140,9 +143,10 @@ func _physics_process(delta: float) -> void:
 	if not is_on_floor() and gravedad_on:
 		velocity += get_gravity() * delta
 
-	# INTERACCION (E)
+	# INTERACCION (E): recoger / descansar con un toque; SOLTAR el cascaron hay que mantenerla
 	if Input.is_action_just_pressed("interactuar"):
 		_interactuar()
+	_actualizar_soltar(delta)
 
 	# INVENTARIO: frascos (Q / R), objeto rapido (F) y cambiar objeto (Tab / rueda)
 	_actualizar_inventario(delta)
@@ -199,9 +203,39 @@ func _physics_process(delta: float) -> void:
 				if not atacando:
 					animacion.flip_h = direccion < 0.0
 
+	_vel_caida = velocity.y
 	move_and_slide()
+	_juice_movimiento(delta)
 
 	_actualizar_animacion()
+
+
+# ---------- JUICE DE MOVIMIENTO ----------
+
+var _vel_caida: float = 0.0
+var _t_pasos: float = 0.0
+var _t_burbuja: float = 2.0
+
+
+func _juice_movimiento(delta: float) -> void:
+	var padre: Node = get_parent()
+	# Polvo al correr (suave, cada pocos pasos)
+	if is_on_floor() and absf(velocity.x) > 10.0 and not dashing:
+		_t_pasos -= delta
+		if _t_pasos <= 0.0:
+			_t_pasos = 0.28
+			Juice.polvo(padre, global_position + Vector2(-signf(velocity.x) * 4.0, 19.5), 0.35)
+	# Polvo cayendo por la pared mientras estas pegado
+	if pegado_pared:
+		_t_pasos -= delta
+		if _t_pasos <= 0.0:
+			_t_pasos = 0.18
+			Juice.polvo(padre, global_position + Vector2(direccion_pared * 6.0, 10.0), 0.3)
+	# Respiracion: burbujitas de vez en cuando (estamos bajo el agua)
+	_t_burbuja -= delta
+	if _t_burbuja <= 0.0:
+		_t_burbuja = randf_range(2.5, 4.5)
+		Juice.burbujas(padre, global_position + Vector2(_mirada_x * 4.0, 4.0), randi_range(1, 3))
 
 
 # ---------- TEMPORIZADORES (reemplazan los await del bucle fisico) ----------
@@ -296,9 +330,49 @@ func _interactuar() -> void:
 			_soltar_cascaron(anterior, esencia_anterior)
 		_aplicar_forma(nueva, esencia_nueva)
 	elif forma != FormaStats.Forma.BASE:
-		# Dejar el cascaron en el suelo y volver a parasito
+		# Soltar el cascaron ya no es inmediato: se empieza a cargar y hay que MANTENER E
+		# (evita quedarse como parasito por accidente en sitios a los que no puede volver).
+		_soltando = 0.001
+
+
+const TIEMPO_SOLTAR: float = 0.6
+var _soltando: float = 0.0
+var _anillo_soltar: Line2D
+
+
+func _actualizar_soltar(delta: float) -> void:
+	if _soltando <= 0.0:
+		return
+	if not Input.is_action_pressed("interactuar") or forma == FormaStats.Forma.BASE or dashing or atacando:
+		_soltando = 0.0
+		_dibujar_anillo_soltar(0.0)
+		return
+	_soltando += delta
+	_dibujar_anillo_soltar(_soltando / TIEMPO_SOLTAR)
+	if _soltando >= TIEMPO_SOLTAR:
+		_soltando = 0.0
+		_dibujar_anillo_soltar(0.0)
 		_soltar_cascaron(forma, InGameData.esencia)
 		_aplicar_forma(FormaStats.Forma.BASE, 0.0)
+		Sonidos.reproducir(&"cascaron", -6.0, 0.05)
+
+
+## Anillo que se llena alrededor del jugador mientras se mantiene E para soltar el cascaron.
+func _dibujar_anillo_soltar(k: float) -> void:
+	if _anillo_soltar == null:
+		_anillo_soltar = Line2D.new()
+		_anillo_soltar.width = 1.5
+		_anillo_soltar.default_color = Color(1.0, 0.85, 0.5, 0.9)
+		_anillo_soltar.z_index = 12
+		_anillo_soltar.position = centro_cuerpo
+		add_child(_anillo_soltar)
+	var pts: PackedVector2Array = PackedVector2Array()
+	if k > 0.0:
+		var pasos: int = maxi(2, int(28 * clampf(k, 0.0, 1.0)))
+		for i in pasos + 1:
+			var a: float = -PI / 2.0 + TAU * clampf(k, 0.0, 1.0) * float(i) / pasos
+			pts.append(Vector2(cos(a), sin(a)) * 14.0)
+	_anillo_soltar.points = pts
 
 
 func _soltar_cascaron(forma_a_soltar: FormaStats.Forma, esencia_guardada: float) -> void:
@@ -318,11 +392,13 @@ func _intentar_salto() -> void:
 	if pegado_pared or coyote_pared:
 		saltar_desde_pared()
 	elif is_on_floor() or floor_coyote:
+		Juice.polvo(get_parent(), global_position + Vector2(0, 19.5), 0.6)
 		velocity.y = stats.velocidad_salto
 		floor_coyote = false
 		_timer_coyote_suelo = 0.0
 		Sonidos.reproducir(&"salto", -6.0)
 	elif can_double_jump and stats.doble_salto:
+		Juice.burbujas(get_parent(), global_position + Vector2(0, 16.0), 5)
 		velocity.y = stats.velocidad_salto
 		can_double_jump = false
 		doble_salto_animacion = true
@@ -383,6 +459,7 @@ func start_dash() -> void:
 	gravedad_on = false
 	InGameData.iniciar_cooldown_dash()
 	Sonidos.reproducir(&"dash", -4.0)
+	Juice.burbujas(get_parent(), global_position + centro_cuerpo, 6)
 	await get_tree().create_timer(stats.dash_time).timeout
 	dashing = false
 	gravedad_on = not pegado_pared

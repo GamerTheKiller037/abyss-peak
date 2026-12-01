@@ -36,11 +36,11 @@ static func crear(padre: Node, m: MapaNivel, estilo: String, paleta: Dictionary,
 		var tipo: String = ""
 		var pie: Vector2 = Vector2.ZERO
 		if not m.solidos.has(arriba) and not m.solidos.has(arriba + Vector2i(0, -1)) and not m.frente.has(arriba) \
-				and rng.randf() < 0.16:
+				and rng.randf() < 0.26:
 			tipo = _tipo_suelo(estilo, rng)
 			pie = Vector2(cel.x * TAM + rng.randf_range(2.0, 14.0), cel.y * TAM)
 		elif not m.solidos.has(abajo) and not m.solidos.has(abajo + Vector2i(0, 1)) and not m.frente.has(abajo) \
-				and rng.randf() < 0.09:
+				and rng.randf() < 0.15:
 			tipo = _tipo_techo(estilo, rng)
 			pie = Vector2(cel.x * TAM + rng.randf_range(2.0, 14.0), (cel.y + 1) * TAM)
 		if tipo == "":
@@ -57,6 +57,7 @@ static func crear(padre: Node, m: MapaNivel, estilo: String, paleta: Dictionary,
 		(trozos[k] as DecoracionNivel)._piezas.append([tipo, pie, rng.randf_range(0.75, 1.25), rng.randi()])
 	for k in trozos.keys():
 		padre.add_child(trozos[k])
+		(trozos[k] as DecoracionNivel)._crear_motas()
 
 
 static func _tipo_suelo(estilo: String, rng: RandomNumberGenerator) -> String:
@@ -75,6 +76,40 @@ static func _tipo_techo(estilo: String, rng: RandomNumberGenerator) -> String:
 		"abismo": return ["raices", "cristal_techo"][rng.randi_range(0, 1)]
 		"algas": return ["raices", "raices"][0]
 		_: return ["cuerda", "raices"][rng.randi_range(0, 1)]
+
+
+## Motas bioluminiscentes que flotan sobre algunos adornos (una sola emisora por trozo, barata).
+func _crear_motas() -> void:
+	var puntos: PackedVector2Array = PackedVector2Array()
+	for p in _piezas:
+		if String(p[0]) in ["cristales", "hongo", "vela", "gusanos_tubo", "abanico", "pasto", "cristal_techo", "estandarte"]:
+			puntos.append(p[1] + Vector2(0, -6))
+	if puntos.size() < 2:
+		return
+	var m: CPUParticles2D = CPUParticles2D.new()
+	m.emission_shape = CPUParticles2D.EMISSION_SHAPE_POINTS
+	m.emission_points = puntos
+	m.amount = clampi(puntos.size() * 2, 4, 24)
+	m.lifetime = 3.5
+	m.preprocess = 3.5
+	m.direction = Vector2(0, -1)
+	m.spread = 60.0
+	m.initial_velocity_min = 2.0
+	m.initial_velocity_max = 7.0
+	m.gravity = Vector2(0, -2)
+	m.tangential_accel_min = -3.0
+	m.tangential_accel_max = 3.0
+	m.scale_amount_min = 0.8
+	m.scale_amount_max = 1.6
+	var c: Color = _brilla(_col("brillo", Color(0.6, 0.95, 1.0)), 0.9)
+	if _estilo == "ruinas":
+		c = _brilla(Color(1.0, 0.7, 0.35), 0.9)
+	var r: Gradient = Gradient.new()
+	r.set_color(0, Color(c, 0.0))
+	r.add_point(0.3, Color(c, 0.85))
+	r.set_color(1, Color(c, 0.0))
+	m.color_ramp = r
+	add_child(m)
 
 
 func _col(clave: String, defecto: Color) -> Color:
