@@ -46,6 +46,15 @@ var color_antorchas: Color = Color(1.0, 0.7, 0.35)
 var forma_cascaron_nivel: int = -1
 ## Minijefe del nivel: se muda a una arena hacia el centro del nivel, lejos del jefe.
 var minijefe_nivel: String = ""
+## Zona de CUEVA al principio del nivel (solo El Abismo): otra paleta de bloques (tonos cafe) y,
+## mientras el jugador esta en ella, la oscuridad y el tinte ASCII cambian a tonos calidos.
+var paleta_cueva: Dictionary = {}
+var oscuridad_cueva: Color = Color(0.3, 0.22, 0.16)
+var tinte_cueva: Color = Color(1.15, 0.95, 0.75)
+var x_cueva: int = -1
+var _modulo: CanvasModulate
+var _ascii: AsciiPost
+var _k_cueva: float = -1.0
 
 var mapa: MapaNivel
 var tileset: TileSet
@@ -85,6 +94,8 @@ func _ready() -> void:
 				forma_cascaron_nivel, minijefe_nivel)
 		mapa = r["mapa"]
 		desplazamiento_x = int(r["dx"])
+		if not paleta_cueva.is_empty():
+			x_cueva = int(r.get("x_cueva", -1))
 		ancho = mapa.ancho
 	_decorar()
 	_construir_geometria()
@@ -196,6 +207,22 @@ func _separar_algas(datos: Dictionary) -> Dictionary:
 	return algas
 
 
+func _separar_cueva(datos: Dictionary) -> Dictionary:
+	var r: Dictionary = {}
+	for c in datos.keys():
+		if (c as Vector2i).x < x_cueva:
+			r[c] = datos[c]
+	return r
+
+
+func _sin_cueva(datos: Dictionary) -> Dictionary:
+	var r: Dictionary = {}
+	for c in datos.keys():
+		if (c as Vector2i).x >= x_cueva:
+			r[c] = datos[c]
+	return r
+
+
 func _capa_algas(z: int) -> TileMapLayer:
 	var capa: TileMapLayer = _nueva_capa(z, false)
 	var mat: ShaderMaterial = ShaderMaterial.new()
@@ -216,10 +243,27 @@ func _construir_geometria() -> void:
 	# Las algas van en capas propias con un shader que las mece (peticion 5)
 	var fondo_algas: Dictionary = _separar_algas(mapa.fondo)
 	var frente_algas: Dictionary = _separar_algas(mapa.frente)
-	_volcar(_nueva_capa(-5, false), mapa.fondo)
+	var fondo: Dictionary = mapa.fondo
+	var solidos: Dictionary = mapa.solidos
+	var frente: Dictionary = mapa.frente
+	if x_cueva > 0:
+		# La cueva del principio usa su propia paleta (bloques cafe y negros)
+		var ts_normal: TileSet = tileset
+		tileset = GeneradorTiles.crear_tileset(paleta_cueva)
+		var f2: Dictionary = _separar_cueva(fondo)
+		var s2: Dictionary = _separar_cueva(solidos)
+		var fr2: Dictionary = _separar_cueva(frente)
+		_volcar(_nueva_capa(-5, false), f2)
+		_volcar(_nueva_capa(0, true), s2)
+		_volcar(_nueva_capa(11, false), fr2)
+		tileset = ts_normal
+		fondo = _sin_cueva(fondo)
+		solidos = _sin_cueva(solidos)
+		frente = _sin_cueva(frente)
+	_volcar(_nueva_capa(-5, false), fondo)
 	_volcar(_capa_algas(-5), fondo_algas)
-	_volcar(_nueva_capa(0, true), mapa.solidos)
-	_volcar(_nueva_capa(11, false), mapa.frente)
+	_volcar(_nueva_capa(0, true), solidos)
+	_volcar(_nueva_capa(11, false), frente)
 	_volcar(_capa_algas(11), frente_algas)
 	# Mas ambientacion: adornos procedurales por zona (un nodo por trozo de mapa)
 	DecoracionNivel.crear(self, mapa, estilo_fondo, paleta, color_oscuridad, semilla)
@@ -229,6 +273,17 @@ func _construir_geometria() -> void:
 	borde.z_index = 1
 	add_child(borde)
 	borde.configurar(mapa.solidos, tinte_ascii, color_oscuridad)
+
+
+## El Abismo: dentro de la cueva del principio todo se tine de tonos cafe; al salir, vuelve el azul.
+func _actualizar_cueva(delta: float) -> void:
+	if x_cueva < 0 or jugador == null or not is_instance_valid(jugador) or _modulo == null:
+		return
+	var objetivo: float = 1.0 if jugador.global_position.x < float(x_cueva * TAM) else 0.0
+	_k_cueva = objetivo if _k_cueva < 0.0 else move_toward(_k_cueva, objetivo, delta * 0.5)
+	_modulo.color = color_oscuridad.lerp(oscuridad_cueva, _k_cueva)
+	if _ascii != null:
+		_ascii.tinte = tinte_ascii.lerp(tinte_cueva, _k_cueva)
 
 
 func _crear_fondo_lejano() -> void:
@@ -283,6 +338,75 @@ func _crear_fondo_lejano() -> void:
 			for x in range(x0, x1, 11):
 				for y in range(y0, y1):
 					capa.set_cell(Vector2i(x, y), 0, Vector2i(T.RAYO_LUZ, 0))
+			_crear_horizonte()
+
+
+## La Superficie: cielo, sol, el mar a lo lejos con destellos, islas y nubes (paralaje muy lento).
+func _crear_horizonte() -> void:
+	var p: Parallax2D = Parallax2D.new()
+	p.scroll_scale = Vector2(0.12, 0.12)
+	p.z_index = -30
+	p.set_meta(&"ascii_excluir", true)
+	add_child(p)
+	var ancho_px: float = float(ancho * TAM) * 0.5 + 900.0
+	var horizonte: float = 150.0
+	var cielo: Polygon2D = Polygon2D.new()
+	cielo.polygon = PackedVector2Array([Vector2(-400, -600), Vector2(ancho_px, -600), Vector2(ancho_px, horizonte), Vector2(-400, horizonte)])
+	var arriba: Color = Color(0.35, 0.6, 0.95)
+	var abajo: Color = Color(1.0, 0.8, 0.55)
+	cielo.vertex_colors = PackedColorArray([arriba, arriba, abajo, abajo])
+	p.add_child(cielo)
+	var sol: Polygon2D = Polygon2D.new()
+	sol.polygon = TitereMarino.elipse(16, 16, 24)
+	sol.color = Color(1.0, 0.97, 0.85)
+	sol.position = Vector2(260, horizonte - 50)
+	p.add_child(sol)
+	for k in 3:
+		var halo: Polygon2D = Polygon2D.new()
+		halo.polygon = TitereMarino.elipse(26 + k * 14, 26 + k * 14, 24)
+		halo.color = Color(1.0, 0.9, 0.6, 0.15 - k * 0.04)
+		halo.position = sol.position
+		p.add_child(halo)
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = semilla + 99
+	for k in 14:
+		var nube: Polygon2D = Polygon2D.new()
+		var w: float = rng.randf_range(40, 110)
+		nube.polygon = PackedVector2Array([Vector2(0, 0), Vector2(w * 0.3, -6), Vector2(w * 0.7, -8), Vector2(w, 0)])
+		nube.color = Color(1.0, 0.95, 0.9, 0.55)
+		nube.position = Vector2(rng.randf_range(-300, ancho_px), rng.randf_range(-250, horizonte - 30))
+		p.add_child(nube)
+	for k in 6:
+		var isla: Polygon2D = Polygon2D.new()
+		var iw: float = rng.randf_range(50, 140)
+		var ih: float = rng.randf_range(8, 26)
+		isla.polygon = PackedVector2Array([Vector2(0, 0), Vector2(iw * 0.25, -ih * 0.7), Vector2(iw * 0.5, -ih), Vector2(iw * 0.8, -ih * 0.5), Vector2(iw, 0)])
+		isla.color = Color(0.35, 0.42, 0.55, 0.85)
+		isla.position = Vector2(rng.randf_range(-300, ancho_px), horizonte)
+		p.add_child(isla)
+	var mar: Polygon2D = Polygon2D.new()
+	mar.polygon = PackedVector2Array([Vector2(-400, horizonte), Vector2(ancho_px, horizonte), Vector2(ancho_px, horizonte + 900), Vector2(-400, horizonte + 900)])
+	var lejos: Color = Color(0.3, 0.55, 0.75)
+	var cerca: Color = Color(0.05, 0.2, 0.35)
+	mar.vertex_colors = PackedColorArray([lejos, lejos, cerca, cerca])
+	p.add_child(mar)
+	var destellos: CPUParticles2D = CPUParticles2D.new()
+	destellos.amount = 40
+	destellos.lifetime = 1.6
+	destellos.position = Vector2(ancho_px * 0.5, horizonte + 20)
+	destellos.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
+	destellos.emission_rect_extents = Vector2(ancho_px * 0.5, 18)
+	destellos.gravity = Vector2.ZERO
+	destellos.initial_velocity_min = 0.0
+	destellos.initial_velocity_max = 2.0
+	destellos.scale_amount_min = 1.0
+	destellos.scale_amount_max = 2.5
+	var g: Gradient = Gradient.new()
+	g.set_color(0, Color(1, 1, 0.9, 0.0))
+	g.add_point(0.5, Color(1, 1, 0.9, 0.9))
+	g.set_color(1, Color(1, 1, 0.9, 0.0))
+	destellos.color_ramp = g
+	p.add_child(destellos)
 
 
 # ---------- Entidades ----------
@@ -353,6 +477,10 @@ func _crear_entidad(e: Dictionary) -> void:
 			merc.position = pie
 			merc.z_index = 2
 			add_child(merc)
+		"geiser":
+			var g: Geiser = Geiser.new()
+			g.position = pie
+			add_child(g)
 		"niebla":
 			if tiene_jefe and not SaveGame.jefes_derrotados[clampi(indice_nivel, 0, 3)]:
 				var niebla: PuertaNiebla = PuertaNiebla.new()
@@ -468,9 +596,11 @@ func _crear_ambiente() -> void:
 	var modulo: CanvasModulate = CanvasModulate.new()
 	modulo.color = color_oscuridad
 	add_child(modulo)
+	_modulo = modulo
 	var ascii: AsciiPost = ASCII.instantiate() as AsciiPost
 	ascii.tinte = tinte_ascii
 	add_child(ascii)
+	_ascii = ascii
 	add_child(HUD.instantiate())
 	add_child(HudInventario.new())
 	_menu_pausa = MenuPausa.new()
@@ -596,6 +726,7 @@ func _reaparecer_enemigos() -> void:
 
 func _process(delta: float) -> void:
 	_t += delta
+	_actualizar_cueva(delta)
 	for d in _luces:
 		var luz: PointLight2D = d["luz"] as PointLight2D
 		if not is_instance_valid(luz):

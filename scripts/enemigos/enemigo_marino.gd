@@ -361,12 +361,21 @@ func recibir_dano(cantidad: int) -> void:
 	Juice.chispas(get_parent(), _centro(), dir_golpe, datos["c2"])
 	Juice.destello(get_parent(), _centro(), datos["c2"], 1.2, 0.8)
 	# Juice opcional (se desactiva en Opciones > Accesibilidad)
-	EfectosCamara.sacudir(get_tree(), 1.2, 0.10)
-	EfectosCamara.pausa_golpe(get_tree(), 0.04)
+	EfectosCamara.sacudir(get_tree(), 1.8, 0.12)
+	EfectosCamara.pausa_golpe(get_tree(), 0.05)
 	_actualizar_barra()
+	# Aplastamiento del titere al recibir el golpe
+	if titere != null:
+		titere.scale = Vector2(1.25, 0.8)
+		create_tween().tween_property(titere, "scale", Vector2.ONE, 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	if resistente and jugador != null and is_instance_valid(jugador):
+		velocity.x = signf(global_position.x - jugador.global_position.x) * 35.0
 	if not resistente and jugador != null and is_instance_valid(jugador):
-		velocity.x = signf(global_position.x - jugador.global_position.x) * 90.0
-		_aturdido = 0.18
+		# Retroceso mas fuerte (y un saltito si no flota), para que se sienta el golpe
+		velocity.x = signf(global_position.x - jugador.global_position.x) * 170.0
+		if not flotante and is_on_floor():
+			velocity.y = -70.0
+		_aturdido = 0.24
 		if estado != Estado.ATAQUE:
 			estado = Estado.PATRULLA
 	if vida <= 0:

@@ -16,7 +16,13 @@ var vol_musica: float = 0.6
 var vol_efectos: float = 0.8
 var pantalla_completa: bool = false
 var ascii_activo: bool = true
-var escala_celda: float = 1.0       # 0.75 = caracteres pequenos (mas detalle), 1.5 = grandes
+var escala_celda: float = 1.0       # (antiguo, ya no se usa: ahora hay un tamano por capa)
+## Tamano de los caracteres ASCII por capa. 0.75 = minimo (mas detalle, el valor por defecto).
+const ESCALA_MIN: float = 0.75
+const ESCALA_MAX: float = 1.6
+var escala_fondo: float = ESCALA_MIN      # fondo lejano
+var escala_terreno: float = ESCALA_MIN    # paredes, suelo y plataformas
+var escala_entidad: float = ESCALA_MIN    # personaje, enemigos y objetos
 var temblor_pantalla: bool = true
 var hit_stop: bool = true
 
@@ -77,7 +83,9 @@ func cargar() -> void:
 	vol_efectos = float(cfg.get_value("audio", "efectos", vol_efectos))
 	pantalla_completa = bool(cfg.get_value("video", "pantalla_completa", pantalla_completa))
 	ascii_activo = bool(cfg.get_value("video", "ascii", ascii_activo))
-	escala_celda = float(cfg.get_value("video", "escala_celda", escala_celda))
+	escala_fondo = float(cfg.get_value("video", "escala_fondo", escala_fondo))
+	escala_terreno = float(cfg.get_value("video", "escala_terreno", escala_terreno))
+	escala_entidad = float(cfg.get_value("video", "escala_entidad", escala_entidad))
 	temblor_pantalla = bool(cfg.get_value("accesibilidad", "temblor", temblor_pantalla))
 	hit_stop = bool(cfg.get_value("accesibilidad", "hit_stop", hit_stop))
 
@@ -89,7 +97,9 @@ func guardar() -> void:
 	cfg.set_value("audio", "efectos", vol_efectos)
 	cfg.set_value("video", "pantalla_completa", pantalla_completa)
 	cfg.set_value("video", "ascii", ascii_activo)
-	cfg.set_value("video", "escala_celda", escala_celda)
+	cfg.set_value("video", "escala_fondo", escala_fondo)
+	cfg.set_value("video", "escala_terreno", escala_terreno)
+	cfg.set_value("video", "escala_entidad", escala_entidad)
 	cfg.set_value("accesibilidad", "temblor", temblor_pantalla)
 	cfg.set_value("accesibilidad", "hit_stop", hit_stop)
 	cfg.save(RUTA)
@@ -102,7 +112,10 @@ func aplicar() -> void:
 	_volumen(BUS_EFECTOS, vol_efectos)
 	_aplicar_pantalla()
 	AsciiPost.activo_global = ascii_activo
-	AsciiPost.escala_celda_global = escala_celda
+	AsciiPost.escala_celda_global = 1.0
+	AsciiPost.escala_fondo_global = escala_fondo
+	AsciiPost.escala_terreno_global = escala_terreno
+	AsciiPost.escala_entidad_global = escala_entidad
 	cambiado.emit()
 
 

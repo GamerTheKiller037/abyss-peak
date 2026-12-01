@@ -359,7 +359,7 @@ func _pruebas_pulido() -> void:
 	await esperar(10)
 
 
-## T19: los niveles miden el triple y se puede ir (y volver) del inicio nuevo a la camara original.
+## T19: los niveles miden 6 veces el diseno original (ronda 5: el doble que antes) y se puede ir (y volver) del inicio nuevo a la camara original.
 func _pruebas_tramos() -> void:
 	for i in NivelBase.RUTAS_NIVELES.size():
 		var nivel: NivelBase = (load(NivelBase.RUTAS_NIVELES[i]) as PackedScene).instantiate() as NivelBase
@@ -380,7 +380,7 @@ func _pruebas_tramos() -> void:
 		var enemigos_tramo: int = 0
 		for e in m.entidades:
 			if String(e["t"]) == "enemigo" and int(e["x"]) < nivel.desplazamiento_x: enemigos_tramo += 1
-		ok("T19-largo-" + nivel.nombre_nivel, m.ancho == ancho_orig * 3 and ida and vuelta and enemigos_tramo > 0,
+		ok("T19-largo-" + nivel.nombre_nivel, m.ancho == ancho_orig * 6 and ida and vuelta and enemigos_tramo > 0,
 			"ancho %d -> %d celdas, se llega a la parte original=%s, se puede volver=%s, enemigos en tramos nuevos=%d" % [ancho_orig, m.ancho, ida, vuelta, enemigos_tramo])
 		nivel.queue_free()
 		await esperar(3)

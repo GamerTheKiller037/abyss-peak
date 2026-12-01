@@ -123,3 +123,91 @@ static func destello(padre: Node, pos: Vector2, color: Color, radio: float = 2.0
 	var tw: Tween = l.create_tween()
 	tw.tween_property(l, "energy", 0.0, 0.35).set_ease(Tween.EASE_OUT)
 	tw.tween_callback(l.queue_free)
+
+
+## Anillo que se abre y se desvanece (doble salto, pogo, posesion...).
+static func anillo(padre: Node, pos: Vector2, color: Color, radio: float = 14.0, duracion: float = 0.3, aplastado: float = 1.0) -> void:
+	if padre == null:
+		return
+	var l: Line2D = Line2D.new()
+	var pts: PackedVector2Array = PackedVector2Array()
+	for i in 21:
+		var a: float = TAU * float(i) / 20.0
+		pts.append(Vector2(cos(a), sin(a) * aplastado) * 4.0)
+	l.points = pts
+	l.width = 1.5
+	l.default_color = color
+	l.z_index = 11
+	var m: CanvasItemMaterial = CanvasItemMaterial.new()
+	m.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	l.material = m
+	padre.add_child(l)
+	l.global_position = pos
+	var tw: Tween = l.create_tween().set_parallel(true)
+	tw.tween_property(l, "scale", Vector2.ONE * (radio / 4.0), duracion).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	tw.tween_property(l, "modulate:a", 0.0, duracion)
+	tw.tween_property(l, "width", 0.4, duracion)
+	tw.chain().tween_callback(l.queue_free)
+
+
+## Rafaga de estelas al hacer dash: lineas de velocidad + polvo de agua hacia atras.
+static func estela_dash(padre: Node, pos: Vector2, dir: float, color: Color) -> void:
+	if padre == null:
+		return
+	var p: CPUParticles2D = _base(padre, pos, 22, 0.4)
+	p.emitting = false
+	p.explosiveness = 0.75
+	p.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
+	p.emission_rect_extents = Vector2(4, 8)
+	p.direction = Vector2(-dir, 0)
+	p.spread = 14.0
+	p.initial_velocity_min = 70.0
+	p.initial_velocity_max = 160.0
+	p.damping_min = 250.0
+	p.damping_max = 380.0
+	p.gravity = Vector2.ZERO
+	p.scale_amount_min = 1.0
+	p.scale_amount_max = 2.2
+	var r: Gradient = Gradient.new()
+	r.set_color(0, Color(1, 1, 1, 0.95))
+	r.add_point(0.35, color)
+	r.set_color(1, Color(color, 0.0))
+	p.color_ramp = r
+	var m: CanvasItemMaterial = CanvasItemMaterial.new()
+	m.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	p.material = m
+	p.emitting = true
+	# Lineas de velocidad
+	for i in 4:
+		var l: Line2D = Line2D.new()
+		var y: float = randf_range(-9.0, 9.0)
+		l.points = PackedVector2Array([Vector2(0, y), Vector2(-dir * randf_range(14.0, 26.0), y)])
+		l.width = 1.0
+		l.default_color = Color(0.9, 1.0, 1.0, 0.7)
+		l.z_index = 9
+		padre.add_child(l)
+		l.global_position = pos
+		var tw: Tween = l.create_tween().set_parallel(true)
+		tw.tween_property(l, "position:x", l.position.x - dir * 18.0, 0.25)
+		tw.tween_property(l, "modulate:a", 0.0, 0.25)
+		tw.chain().tween_callback(l.queue_free)
+
+
+## Copia fantasma (silueta) que se desvanece: estela del dash. "origen" es el CanvasItem a copiar.
+static func fantasma(padre: Node, origen: CanvasItem, color: Color) -> void:
+	if padre == null or origen == null:
+		return
+	var copia: Node = origen.duplicate(0)
+	var ci: CanvasItem = copia as CanvasItem
+	if ci == null:
+		copia.free()
+		return
+	ci.set_script(null)
+	padre.add_child(ci)
+	if ci is Node2D and origen is Node2D:
+		(ci as Node2D).global_transform = (origen as Node2D).global_transform
+	ci.modulate = Color(color, 0.55)
+	ci.z_index = 8
+	var tw: Tween = ci.create_tween()
+	tw.tween_property(ci, "modulate:a", 0.0, 0.28)
+	tw.tween_callback(ci.queue_free)

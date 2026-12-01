@@ -18,6 +18,11 @@ var _piezas: Array = []    # [tipo, Vector2 posicion (pie), escala, semilla]
 var _estilo: String = "ruinas"
 var _brillo: float = 1.0   # compensa la oscuridad del CanvasModulate en lo que debe brillar
 var _paleta: Dictionary = {}
+var _mecer: bool = false   # este trozo lleva el shader de vaiven (plantas, banderas)
+
+const TECHO: Array[String] = ["bandera", "candelabro", "estalactita", "farolillos"]
+const MECIDOS: Array[String] = ["bandera", "alga_gigante", "anemona", "palmera", "pasto_foso", "farolillos"]
+const SHADER_VAIVEN: Shader = preload("res://shaders/algas_vaiven.gdshader")
 
 
 ## Crea un trozo de decoracion por cada 32 columnas del mapa y lo agrega a "padre".
@@ -36,11 +41,11 @@ static func crear(padre: Node, m: MapaNivel, estilo: String, paleta: Dictionary,
 		var tipo: String = ""
 		var pie: Vector2 = Vector2.ZERO
 		if not m.solidos.has(arriba) and not m.solidos.has(arriba + Vector2i(0, -1)) and not m.frente.has(arriba) \
-				and rng.randf() < 0.26:
+				and rng.randf() < 0.38:
 			tipo = _tipo_suelo(estilo, rng)
 			pie = Vector2(cel.x * TAM + rng.randf_range(2.0, 14.0), cel.y * TAM)
 		elif not m.solidos.has(abajo) and not m.solidos.has(abajo + Vector2i(0, 1)) and not m.frente.has(abajo) \
-				and rng.randf() < 0.15:
+				and rng.randf() < 0.22:
 			tipo = _tipo_techo(estilo, rng)
 			pie = Vector2(cel.x * TAM + rng.randf_range(2.0, 14.0), (cel.y + 1) * TAM)
 		if tipo == "":
@@ -55,6 +60,32 @@ static func crear(padre: Node, m: MapaNivel, estilo: String, paleta: Dictionary,
 			d.name = "Decoracion_%d" % k
 			trozos[k] = d
 		(trozos[k] as DecoracionNivel)._piezas.append([tipo, pie, rng.randf_range(0.75, 1.25), rng.randi()])
+	# Adornos especiales que pone el generador (alfombras, estandartes, ventanales, geiseres...)
+	for e in m.entidades:
+		if String(e["t"]) != "deco":
+			continue
+		var tipo2: String = String(e["tipo"])
+		var x: int = int(e["x"])
+		var y: int = int(e["y"])
+		var pie2: Vector2 = Vector2(x * TAM + TAM * 0.5, (y + 1) * TAM)
+		if tipo2 in TECHO:
+			pie2.y = y * TAM
+		var mecido: bool = tipo2 in MECIDOS
+		var k2: String = ("m%d" if mecido else "e%d") % (x / COLUMNAS_TROZO)
+		if not trozos.has(k2):
+			var d2: DecoracionNivel = DecoracionNivel.new()
+			d2._estilo = estilo
+			d2._brillo = brillo
+			d2._paleta = paleta
+			d2._mecer = mecido
+			d2.z_index = -2 if tipo2 in ["ventanal", "naufragio", "ruina_arco", "arco_santuario"] else -1
+			d2.name = "Decoracion_%s" % k2
+			if mecido:
+				var mat: ShaderMaterial = ShaderMaterial.new()
+				mat.shader = SHADER_VAIVEN
+				d2.material = mat
+			trozos[k2] = d2
+		(trozos[k2] as DecoracionNivel)._piezas.append([tipo2, pie2, 1.0, x * 7919 + y, int(e.get("ancho", 1))])
 	for k in trozos.keys():
 		padre.add_child(trozos[k])
 		(trozos[k] as DecoracionNivel)._crear_motas()
@@ -63,9 +94,9 @@ static func crear(padre: Node, m: MapaNivel, estilo: String, paleta: Dictionary,
 static func _tipo_suelo(estilo: String, rng: RandomNumberGenerator) -> String:
 	var opciones: Array[String] = []
 	match estilo:
-		"ruinas": opciones = ["escombros", "escombros", "craneo", "vela", "columna_rota", "pasto"]
+		"ruinas": opciones = ["escombros", "craneo", "vela", "vela", "columna_rota", "pasto", "vela"]
 		"abismo": opciones = ["cristales", "cristales", "gusanos_tubo", "costilla", "hongo", "hongo"]
-		"algas": opciones = ["pasto", "pasto", "concha", "estrella", "abanico", "percebes"]
+		"algas": opciones = ["pasto", "pasto", "concha", "estrella", "abanico", "percebes", "abanico", "pasto"]
 		_: opciones = ["tablon", "concha", "ancla", "botella", "pasto", "escombros"]
 	return opciones[rng.randi_range(0, opciones.size() - 1)]
 
@@ -82,7 +113,8 @@ static func _tipo_techo(estilo: String, rng: RandomNumberGenerator) -> String:
 func _crear_motas() -> void:
 	var puntos: PackedVector2Array = PackedVector2Array()
 	for p in _piezas:
-		if String(p[0]) in ["cristales", "hongo", "vela", "gusanos_tubo", "abanico", "pasto", "cristal_techo", "estandarte"]:
+		if String(p[0]) in ["cristales", "hongo", "vela", "gusanos_tubo", "abanico", "pasto", "cristal_techo", "estandarte",
+				"candelabro", "cristal_grande", "hongo_gigante", "anemona", "ventanal", "farolillos", "coral_grande"]:
 			puntos.append(p[1] + Vector2(0, -6))
 	if puntos.size() < 2:
 		return
@@ -133,6 +165,8 @@ func _draw() -> void:
 		var e: float = p[2]
 		var r: RandomNumberGenerator = RandomNumberGenerator.new()
 		r.seed = int(p[3])
+		if p.size() > 4 and _especial(tipo, o, r, int(p[4])):
+			continue
 		match tipo:
 			"escombros":
 				for k in r.randi_range(2, 4):
@@ -251,3 +285,201 @@ func _draw() -> void:
 					var a5: float = j / 7.0
 					pts3.append(o + Vector2(sin(a5 * PI) * 3.0, a5 * l2))
 				draw_polyline(pts3, Color(0.55, 0.45, 0.3), 1.0)
+
+
+# ---------- Adornos especiales (pedido del 1-dic: templo majestuoso, cueva, algas, superficie) ----------
+
+func _especial(tipo: String, o: Vector2, r: RandomNumberGenerator, ancho: int) -> bool:
+	var oro: Color = Color(0.92, 0.74, 0.32)
+	var rojo: Color = Color(0.55, 0.08, 0.1)
+	var piedra: Color = _col("base", Color(0.4, 0.4, 0.45))
+	var claro: Color = _col("claro", Color(0.7, 0.7, 0.75))
+	var oscuro: Color = _col("oscuro", Color(0.15, 0.15, 0.2))
+	match tipo:
+		"alfombra":
+			var w: float = maxf(1.0, float(ancho)) * TAM
+			var x0: float = o.x - TAM * 0.5
+			draw_rect(Rect2(Vector2(x0, o.y - 2.0), Vector2(w, 2.0)), rojo)
+			draw_rect(Rect2(Vector2(x0, o.y - 2.0), Vector2(w, 0.6)), oro)
+			var x: float = x0 + 4.0
+			while x < x0 + w - 4.0:
+				draw_rect(Rect2(Vector2(x, o.y - 1.4), Vector2(2, 0.8)), oro.darkened(0.2))
+				x += 8.0
+		"bandera":
+			var largo: float = r.randf_range(34.0, 54.0)
+			var c: Color = [rojo, Color(0.15, 0.2, 0.45), Color(0.3, 0.12, 0.35)][r.randi_range(0, 2)]
+			draw_line(o + Vector2(-7, 2), o + Vector2(7, 2), Color(0.45, 0.35, 0.2), 1.5)
+			draw_line(o + Vector2(0, 0), o + Vector2(0, 2), Color(0.3, 0.25, 0.2), 1.0)
+			draw_colored_polygon(PackedVector2Array([o + Vector2(-6, 2), o + Vector2(6, 2), o + Vector2(6, largo),
+				o + Vector2(0, largo - 6), o + Vector2(-6, largo)]), c)
+			draw_line(o + Vector2(-6, 4), o + Vector2(6, 4), oro, 1.0)
+			draw_line(o + Vector2(-5, 3), o + Vector2(-5, largo - 1), c.lightened(0.15), 0.7)
+			# Emblema: ojo del abismo dorado
+			var em: Vector2 = o + Vector2(0, largo * 0.45)
+			draw_circle(em, 3.2, oro)
+			draw_circle(em, 1.8, c.darkened(0.3))
+			draw_circle(em, 0.8, _brilla(Color(1.0, 0.85, 0.45), 0.8))
+		"ventanal":
+			# Ventanal gotico con luz que entra en diagonal
+			var vw: float = 22.0
+			var vh: float = 52.0
+			var base_v: Vector2 = o + Vector2(0, -TAM)
+			var pts: PackedVector2Array = PackedVector2Array()
+			pts.append(base_v + Vector2(-vw * 0.5, vh))
+			for k in 9:
+				var a: float = PI + PI * float(k) / 8.0
+				pts.append(base_v + Vector2(cos(a) * vw * 0.5, sin(a) * vw * 0.5 + 8.0))
+			pts.append(base_v + Vector2(vw * 0.5, vh))
+			draw_colored_polygon(pts, piedra.darkened(0.4))
+			var vidrio: Color = _brilla(Color(0.55, 0.75, 1.0, 0.75), 1.1)
+			var inner: PackedVector2Array = PackedVector2Array()
+			for q in pts:
+				inner.append(base_v + (q - base_v) * 0.82 + Vector2(0, 4))
+			draw_colored_polygon(inner, vidrio)
+			draw_line(base_v + Vector2(0, -2), base_v + Vector2(0, vh), piedra.darkened(0.5), 1.5)
+			draw_line(base_v + Vector2(-vw * 0.4, vh * 0.45), base_v + Vector2(vw * 0.4, vh * 0.45), piedra.darkened(0.5), 1.0)
+			draw_circle(base_v + Vector2(0, 6), 3.0, _brilla(Color(1.0, 0.5, 0.6, 0.8), 1.0))
+			# Rayo de luz
+			draw_colored_polygon(PackedVector2Array([base_v + Vector2(-vw * 0.4, vh * 0.2), base_v + Vector2(vw * 0.4, vh * 0.2),
+				base_v + Vector2(vw * 1.6, vh * 1.9), base_v + Vector2(-vw * 0.2, vh * 1.9)]), Color(0.7, 0.85, 1.0, 0.07))
+		"candelabro":
+			var cl: float = r.randf_range(10.0, 22.0)
+			draw_line(o, o + Vector2(0, cl), Color(0.35, 0.32, 0.28), 1.0)
+			var cc: Vector2 = o + Vector2(0, cl)
+			draw_line(cc + Vector2(-9, 2), cc + Vector2(9, 2), Color(0.55, 0.45, 0.25), 1.5)
+			draw_arc(cc + Vector2(0, -2), 9.0, 0.3, PI - 0.3, 10, Color(0.55, 0.45, 0.25), 1.0)
+			for k in 5:
+				var vx: float = -8.0 + float(k) * 4.0
+				draw_rect(Rect2(cc + Vector2(vx - 0.7, -1.5), Vector2(1.4, 3.5)), Color(0.9, 0.86, 0.75))
+				draw_circle(cc + Vector2(vx, -2.5), 1.1, _brilla(Color(1.0, 0.8, 0.4), 1.0))
+			draw_circle(cc, 16.0, _brilla(Color(1.0, 0.65, 0.25, 0.08)))
+		"altar_templo":
+			# Losa del altar donde despierta el gusano, con runas
+			draw_rect(Rect2(o + Vector2(-26, -3), Vector2(60, 3)), claro.darkened(0.2))
+			for k in 6:
+				draw_rect(Rect2(o + Vector2(-22 + k * 10, -2.4), Vector2(3, 1.2)), _brilla(Color(0.5, 0.9, 1.0, 0.8), 0.9))
+		"arco_santuario":
+			var aw: float = 34.0
+			var ah: float = 46.0
+			draw_rect(Rect2(o + Vector2(-aw * 0.5 - 4, -ah), Vector2(5, ah)), piedra.lightened(0.1))
+			draw_rect(Rect2(o + Vector2(aw * 0.5 - 1, -ah), Vector2(5, ah)), piedra.lightened(0.1))
+			draw_arc(o + Vector2(0.5, -ah), aw * 0.5 + 1.5, PI, TAU, 14, piedra.lightened(0.1), 4.0)
+			draw_circle(o + Vector2(0, -ah - aw * 0.5), 2.5, _brilla(Color(0.6, 0.95, 1.0), 0.9))
+			draw_circle(o + Vector2(0, -ah * 0.5), 26.0, _brilla(Color(0.5, 0.9, 1.0, 0.05)))
+		"estalactita":
+			var sl: float = r.randf_range(6.0, 16.0)
+			var sw: float = r.randf_range(3.0, 6.0)
+			draw_colored_polygon(PackedVector2Array([o + Vector2(-sw, 0), o + Vector2(sw, 0), o + Vector2(r.randf_range(-1, 1), sl)]), piedra.darkened(0.15))
+			draw_line(o + Vector2(-sw * 0.4, 1), o + Vector2(0, sl * 0.8), claro.darkened(0.3), 0.7)
+			draw_circle(o + Vector2(0, sl + 1.5), 0.8, _brilla(Color(0.7, 0.85, 1.0, 0.7)))   # gota
+		"estalagmita":
+			var gl: float = r.randf_range(7.0, 13.0)
+			draw_colored_polygon(PackedVector2Array([o + Vector2(-6, 0), o + Vector2(6, 0), o + Vector2(r.randf_range(-1.5, 1.5), -gl)]), piedra.darkened(0.1))
+			draw_line(o + Vector2(-2, 0), o + Vector2(0, -gl * 0.8), claro.darkened(0.3), 0.7)
+		"cristal_grande":
+			var cg: Color = _brilla(_col("brillo", Color(0.5, 0.9, 1.0)), 0.9)
+			for k in 5:
+				var cx: float = r.randf_range(-8, 8)
+				var ch: float = r.randf_range(10, 26)
+				var inc: float = r.randf_range(-5, 5)
+				draw_colored_polygon(PackedVector2Array([o + Vector2(cx - 3, 0), o + Vector2(cx + inc - 1, -ch), o + Vector2(cx + inc + 1, -ch - 2),
+					o + Vector2(cx + 3, 0)]), cg.lerp(Color.WHITE, r.randf() * 0.4))
+			draw_circle(o + Vector2(0, -10), 26.0, Color(cg.r, cg.g, cg.b, 0.07))
+		"hongo_gigante":
+			var hc: Color = _brilla(_col("acento", Color(0.6, 0.3, 0.9)).lerp(Color(0.4, 0.9, 1.0), 0.3), 0.9)
+			draw_line(o, o + Vector2(1, -18), claro.darkened(0.2), 3.0)
+			draw_colored_polygon(PackedVector2Array([o + Vector2(-13, -16), o + Vector2(-8, -24), o + Vector2(0, -27),
+				o + Vector2(8, -24), o + Vector2(13, -16)]), hc)
+			for k in 5:
+				draw_circle(o + Vector2(-8 + k * 4, -19 + absf(k - 2.0)), 0.9, Color(1, 1, 1, 0.7))
+			draw_circle(o + Vector2(0, -20), 22.0, Color(hc.r, hc.g, hc.b, 0.07))
+		"pasto_foso":
+			for k in 4:
+				var px: float = r.randf_range(-6, 22)
+				draw_line(o + Vector2(px, 0), o + Vector2(px + r.randf_range(-2, 2), -r.randf_range(5, 10)), _col("vegetal", Color(0.3, 0.7, 0.35)), 1.0)
+		"coral_grande":
+			var colores: Array[Color] = [Color(1.0, 0.45, 0.5), Color(1.0, 0.65, 0.3), Color(0.75, 0.4, 1.0), Color(0.4, 0.9, 0.85)]
+			var cco: Color = colores[r.randi_range(0, 3)]
+			_rama(o, -PI / 2.0, 14.0, 3, cco, r)
+		"alga_gigante":
+			var ah2: float = r.randf_range(40.0, 80.0)
+			var vc: Color = _col("vegetal", Color(0.25, 0.7, 0.3))
+			var pts2: PackedVector2Array = PackedVector2Array()
+			for k in 12:
+				var a2: float = float(k) / 11.0
+				pts2.append(o + Vector2(sin(a2 * 5.0 + r.randf()) * 3.0, -a2 * ah2))
+			draw_polyline(pts2, vc.darkened(0.2), 2.0)
+			for k in range(2, 12, 2):
+				var hoja: Vector2 = pts2[k]
+				var lado: float = 1.0 if k % 4 == 0 else -1.0
+				draw_colored_polygon(PackedVector2Array([hoja, hoja + Vector2(lado * 7, -2), hoja + Vector2(lado * 3, -5)]), vc.lightened(0.1))
+			draw_circle(pts2[11], 1.5, _brilla(Color(0.9, 1.0, 0.6), 0.8))
+		"anemona":
+			var an: Color = [Color(1.0, 0.4, 0.6), Color(0.6, 0.5, 1.0), Color(1.0, 0.7, 0.3)][r.randi_range(0, 2)]
+			draw_colored_polygon(PackedVector2Array([o + Vector2(-5, 0), o + Vector2(-4, -5), o + Vector2(4, -5), o + Vector2(5, 0)]), an.darkened(0.4))
+			for k in 9:
+				var a3: float = -PI / 2.0 + (float(k) - 4.0) * 0.28
+				var tip: Vector2 = o + Vector2(0, -5) + Vector2(cos(a3), sin(a3)) * r.randf_range(7, 11)
+				draw_line(o + Vector2(0, -5), tip, _brilla(an, 0.8), 1.2)
+				draw_circle(tip, 1.0, _brilla(an.lightened(0.3), 0.9))
+		"naufragio":
+			# Casco de un barco hundido medio enterrado
+			var mad: Color = Color(0.4, 0.28, 0.18)
+			draw_colored_polygon(PackedVector2Array([o + Vector2(-40, 0), o + Vector2(-36, -14), o + Vector2(-10, -20),
+				o + Vector2(24, -18), o + Vector2(42, -8), o + Vector2(44, 0)]), mad)
+			for k in 5:
+				draw_line(o + Vector2(-34 + k * 15, -1), o + Vector2(-30 + k * 15, -17), mad.darkened(0.35), 1.0)
+			draw_line(o + Vector2(2, -19), o + Vector2(10, -58), mad.darkened(0.2), 2.5)    # mastil roto
+			draw_colored_polygon(PackedVector2Array([o + Vector2(10, -54), o + Vector2(28, -46), o + Vector2(12, -34)]), Color(0.75, 0.7, 0.58, 0.8))
+		"palmera":
+			var tr: Color = Color(0.45, 0.33, 0.2)
+			var top: Vector2 = o + Vector2(r.randf_range(-6, 6), -r.randf_range(34, 50))
+			var tronco: PackedVector2Array = PackedVector2Array()
+			for k in 8:
+				var a4: float = float(k) / 7.0
+				tronco.append(o.lerp(top, a4) + Vector2(sin(a4 * PI) * 4.0, 0))
+			draw_polyline(tronco, tr, 3.0)
+			for k in 6:
+				var a5: float = -PI + float(k) * PI / 5.0
+				var hoja2: PackedVector2Array = PackedVector2Array()
+				for j in 6:
+					var t2: float = float(j) / 5.0
+					hoja2.append(top + Vector2(cos(a5) * 18.0 * t2, sin(a5) * 6.0 * t2 + t2 * t2 * 9.0))
+				draw_polyline(hoja2, Color(0.3, 0.62, 0.25), 2.0)
+		"ruina_arco":
+			var rp: Color = Color(0.78, 0.72, 0.6)
+			draw_rect(Rect2(o + Vector2(-22, -40), Vector2(7, 40)), rp)
+			draw_rect(Rect2(o + Vector2(15, -26), Vector2(7, 26)), rp)
+			draw_arc(o + Vector2(0, -40), 18.5, PI, PI * 1.55, 8, rp, 7.0)
+			draw_line(o + Vector2(-20, -30), o + Vector2(-17, -12), rp.darkened(0.3), 0.8)
+		"fardos":
+			draw_rect(Rect2(o + Vector2(-6, -7), Vector2(9, 7)), Color(0.5, 0.38, 0.25))
+			draw_rect(Rect2(o + Vector2(2, -5), Vector2(7, 5)), Color(0.42, 0.3, 0.2))
+			draw_circle(o + Vector2(-2, -10), 3.0, Color(0.6, 0.5, 0.65))
+			draw_line(o + Vector2(-6, -4), o + Vector2(3, -4), Color(0.3, 0.2, 0.12), 0.8)
+		"farolillos":
+			var fw: float = maxf(2.0, float(ancho)) * TAM
+			var pts3: PackedVector2Array = PackedVector2Array()
+			for k in 9:
+				var t3: float = float(k) / 8.0
+				pts3.append(o + Vector2(t3 * fw - fw * 0.5, sin(t3 * PI) * 6.0 + 2.0))
+			draw_polyline(pts3, Color(0.4, 0.33, 0.25), 0.8)
+			for k in range(1, 8, 2):
+				var fp: Vector2 = pts3[k] + Vector2(0, 3)
+				var fc: Color = [Color(1.0, 0.6, 0.3), Color(1.0, 0.85, 0.4), Color(0.6, 0.9, 1.0)][k % 3]
+				draw_circle(fp, 2.0, _brilla(fc, 1.0))
+				draw_circle(fp, 7.0, _brilla(Color(fc, 0.08)))
+		_:
+			return false
+	return true
+
+
+## Rama de coral recursiva (se abre en abanico hacia arriba).
+func _rama(o: Vector2, ang: float, largo: float, nivel: int, c: Color, r: RandomNumberGenerator) -> void:
+	var fin: Vector2 = o + Vector2(cos(ang), sin(ang)) * largo
+	draw_line(o, fin, c.darkened(0.15 * float(3 - nivel)), float(nivel) * 0.9 + 0.6)
+	if nivel <= 0:
+		draw_circle(fin, 1.2, _brilla(c.lightened(0.3), 0.8))
+		return
+	_rama(fin, ang - r.randf_range(0.3, 0.6), largo * 0.72, nivel - 1, c, r)
+	_rama(fin, ang + r.randf_range(0.3, 0.6), largo * 0.72, nivel - 1, c, r)

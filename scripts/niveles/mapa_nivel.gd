@@ -188,3 +188,14 @@ func mercader(x: int, y: int) -> void:
 ## INTERIOR de la sala (p. ej. Vector2i(-1, 0) si la sala esta a la izquierda).
 func niebla(x: int, y: int, w: int, h: int, dir: Vector2i) -> void:
 	_ent("niebla", x, y, {"w": w, "h": h, "dir": dir})
+
+
+## Adorno especial dibujado por DecoracionNivel (bandera, alfombra, ventanal, estalactita...).
+## ancho: en celdas (para alfombras y similares).
+func deco(x: int, y: int, tipo: String, ancho: int = 1) -> void:
+	_ent("deco", x, y, {"tipo": tipo, "ancho": ancho})
+
+
+## Geiser: chorro que te lanza hacia arriba (Bosque de Algas).
+func geiser(x: int, y: int) -> void:
+	_ent("geiser", x, y)

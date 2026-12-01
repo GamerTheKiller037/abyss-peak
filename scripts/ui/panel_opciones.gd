@@ -37,16 +37,16 @@ func _ready() -> void:
 
 	der.add_child(MenuEstilo.subtitulo("Video"))
 	_casilla(der, "Pantalla completa (F11)", Ajustes.pantalla_completa, func(b: bool) -> void: Ajustes.pantalla_completa = b)
-	if Ajustes.en_editor_incrustado():
-		var aviso: Label = MenuEstilo.etiqueta("En la pestana Juego del editor no funciona: usa F5 con 'Incrustar' apagado", 6)
-		aviso.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		aviso.custom_minimum_size = Vector2(120, 0)
-		aviso.add_theme_color_override("font_color", Color(1.0, 0.8, 0.45))
-		der.add_child(aviso)
 	_casilla(der, "Efecto ASCII (F9)", Ajustes.ascii_activo, func(b: bool) -> void: Ajustes.ascii_activo = b)
-	der.add_child(MenuEstilo.etiqueta("Tamano de caracteres"))
-	_deslizador(der, "", inverse_lerp(0.75, 1.5, Ajustes.escala_celda),
-		func(v: float) -> void: Ajustes.escala_celda = lerpf(0.75, 1.5, v))
+	der.add_child(MenuEstilo.etiqueta("Tamano de caracteres ASCII"))
+	var mn: float = Ajustes.ESCALA_MIN
+	var mx: float = Ajustes.ESCALA_MAX
+	_deslizador(der, "Entidades", inverse_lerp(mn, mx, Ajustes.escala_entidad),
+		func(v: float) -> void: Ajustes.escala_entidad = lerpf(mn, mx, v))
+	_deslizador(der, "Terreno", inverse_lerp(mn, mx, Ajustes.escala_terreno),
+		func(v: float) -> void: Ajustes.escala_terreno = lerpf(mn, mx, v))
+	_deslizador(der, "Fondo", inverse_lerp(mn, mx, Ajustes.escala_fondo),
+		func(v: float) -> void: Ajustes.escala_fondo = lerpf(mn, mx, v))
 
 	var volver: Button = MenuEstilo.boton("Volver")
 	volver.size_flags_horizontal = Control.SIZE_SHRINK_CENTER

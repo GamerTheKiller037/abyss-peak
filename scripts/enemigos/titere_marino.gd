@@ -410,7 +410,12 @@ func _animar_horror(delta: float) -> void:
 
 # ---------- Animacion ----------
 
+var _semilla_anim: int = -1
+
+
 func animar(delta: float, caminando: bool) -> void:
+	if _semilla_anim < 0:
+		_semilla_anim = randi() % 7   # cada enemigo respira a destiempo
 	_t += delta
 	if horror_activo:
 		_animar_horror(delta)
@@ -437,6 +442,12 @@ func animar(delta: float, caminando: bool) -> void:
 		brazo_i.rotation = sin(_t * 2.5) * 0.1
 		if not golpeando:
 			brazo_d.rotation = lerpf(brazo_d.rotation, -sin(_t * 2.5) * 0.1, 0.25)
+	# Respiracion y balanceo: nunca del todo quietos
+	if torso != null:
+		var resp: float = sin(_t * (3.2 if caminando else 2.0) + float(_semilla_anim))
+		torso.scale = Vector2(1.0 + resp * 0.035, 1.0 - resp * 0.045)
+		if _espasmo <= 0.0:
+			torso.rotation = lerpf(torso.rotation, (s * 0.06 if caminando else sin(_t * 0.9) * 0.03), 0.2)
 	if forma != "calamar":
 		for k in range(extras.size()):
 			extras[k].rotation = sin(_t * 5.0 + float(k)) * 0.3

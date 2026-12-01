@@ -22,6 +22,11 @@ func _configurar() -> void:
 		"base": Color(0.34, 0.30, 0.50), "claro": Color(0.66, 0.60, 0.92), "oscuro": Color(0.12, 0.10, 0.20),
 		"acento": Color(0.62, 0.26, 0.92), "vegetal": Color(0.18, 0.52, 0.62), "brillo": Color(0.5, 0.92, 1.0),
 	}
+	# La cueva del principio (al salir del templo): roca cafe y negra
+	paleta_cueva = {
+		"base": Color(0.36, 0.25, 0.17), "claro": Color(0.62, 0.46, 0.3), "oscuro": Color(0.09, 0.06, 0.05),
+		"acento": Color(0.75, 0.45, 0.2), "vegetal": Color(0.35, 0.4, 0.2), "brillo": Color(1.0, 0.75, 0.45),
+	}
 
 
 func _disenar(m: MapaNivel) -> void:
@@ -122,6 +127,5 @@ func _disenar(m: MapaNivel) -> void:
 	m.luz(82, 9, cian, 1.2, 3.0)
 
 	# --- Pistas ---
-	m.pista(4, 66, 8, 4, "El Abismo: casi no hay luz. Sigue los cristales y a los peces linterna.")
-	m.pista(30, 36, 8, 4, "Hay muros falsos: algunos secretos guardan pociones.")
-	m.pista(48, 8, 6, 4, "Una caida por el tunel oeste te devuelve al inicio: un atajo.")
+	m.pista(4, 66, 8, 4, "Casi no hay luz. Sigue los cristales y a los peces linterna.")
+	m.pista(30, 36, 8, 4, "Hay muros falsos: algunos esconden secretos.")

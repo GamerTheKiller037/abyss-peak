@@ -36,7 +36,7 @@ const COSTO_MAGIA_ESENCIA: float = 25.0
 
 # Combate
 const DANO_ENEMIGO: int = 10
-const DISTANCIA_ATAQUE: float = 20.0
+const DISTANCIA_ATAQUE: float = 25.0   # mas alcance (antes 20)
 const DURACION_ATAQUE: float = 0.15
 const COOLDOWN_ATAQUE: float = 0.25
 const COOLDOWN_DANO: float = 0.5
@@ -63,6 +63,8 @@ var bloqueado: bool = false
 ## Objeto con el que se interactua con E (mercader, puerta de niebla...). Tiene un metodo interactuar(jugador).
 var interactuable_cercano: Node = null
 var _poseyendo: bool = false
+## Tiempo restante de retroceso (golpe recibido o dado): mientras dura no se controla la X.
+var _retroceso: float = 0.0
 
 # Estado general
 var _muerto: bool = false
@@ -113,6 +115,12 @@ func _ready() -> void:
 	pared_hitbox.body_exited.connect(tocando_pared.bind(false))
 	area_ataque.body_entered.connect(_on_ataque_golpeo)
 	area_ataque.monitoring = false
+	# Alcance del ataque mas grande (la caja de la escena era de 27x17)
+	var caja: CollisionShape2D = area_ataque.get_node_or_null("CollisionShape2D") as CollisionShape2D
+	if caja != null and caja.shape is RectangleShape2D:
+		var r: RectangleShape2D = (caja.shape as RectangleShape2D).duplicate() as RectangleShape2D
+		r.size = Vector2(maxf(r.size.x, 38.0), maxf(r.size.y, 26.0))
+		caja.shape = r
 	add_to_group("personajes")
 	# Apariencia procedural: el AnimatedSprite2D se conserva (su flip_h indica hacia donde mira)
 	# pero se oculta; lo que se ve es el titere de la forma actual.
@@ -135,6 +143,11 @@ func _physics_process(delta: float) -> void:
 		if not was_on_floor and _vel_caida > 140.0:
 			# Aterrizaje: polvo proporcional a la caida
 			Juice.polvo(get_parent(), global_position + Vector2(0, 19.5), clampf(_vel_caida / 300.0, 0.6, 1.8))
+			if titere != null and not _poseyendo:
+				# Aplastamiento al aterrizar
+				var k: float = clampf(_vel_caida / 400.0, 0.3, 1.0)
+				titere.scale = Vector2(1.0 + 0.3 * k, 1.0 - 0.28 * k)
+				create_tween().tween_property(titere, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		can_double_jump = true
 		doble_salto_animacion = false
 	elif was_on_floor and velocity.y >= 0.0:
@@ -203,7 +216,10 @@ func _physics_process(delta: float) -> void:
 		release_wall()
 
 	# MOVIMIENTO X
-	if direccion == 0.0:
+	if _retroceso > 0.0:
+		_retroceso -= delta
+		velocity.x = move_toward(velocity.x, 0.0, 600.0 * delta)
+	elif direccion == 0.0:
 		velocity.x = 0.0
 		if pegado_pared:
 			release_wall()
@@ -445,7 +461,13 @@ func _intentar_salto() -> void:
 		_timer_coyote_suelo = 0.0
 		Sonidos.reproducir(&"salto", -6.0)
 	elif can_double_jump and stats.doble_salto:
-		Juice.burbujas(get_parent(), global_position + Vector2(0, 16.0), 5)
+		Juice.burbujas(get_parent(), global_position + Vector2(0, 16.0), 9)
+		Juice.anillo(get_parent(), global_position + Vector2(0, 20.0), Color(0.75, 1.0, 1.0, 0.9), 15.0, 0.3, 0.4)
+		Juice.anillo(get_parent(), global_position + Vector2(0, 22.0), Color(0.5, 0.8, 1.0, 0.6), 22.0, 0.45, 0.35)
+		Juice.polvo(get_parent(), global_position + Vector2(0, 20.0), 0.8, Color(0.75, 0.95, 1.0, 0.6))
+		if titere != null:
+			titere.scale = Vector2(0.75, 1.3)
+			create_tween().tween_property(titere, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		velocity.y = stats.velocidad_salto
 		can_double_jump = false
 		doble_salto_animacion = true
@@ -506,10 +528,22 @@ func start_dash() -> void:
 	gravedad_on = false
 	InGameData.iniciar_cooldown_dash()
 	Sonidos.reproducir(&"dash", -4.0)
-	Juice.burbujas(get_parent(), global_position + centro_cuerpo, 6)
+	Juice.burbujas(get_parent(), global_position + centro_cuerpo, 8)
+	Juice.estela_dash(get_parent(), global_position + centro_cuerpo, direccion, Color(0.55, 0.9, 1.0))
+	Juice.anillo(get_parent(), global_position + centro_cuerpo, Color(0.7, 0.95, 1.0, 0.8), 12.0, 0.22, 1.6)
+	_fantasmas_dash()
 	await get_tree().create_timer(stats.dash_time).timeout
 	dashing = false
 	gravedad_on = not pegado_pared
+
+
+## Siluetas que se quedan atras durante el dash.
+func _fantasmas_dash() -> void:
+	for i in 4:
+		if not dashing or titere == null:
+			return
+		Juice.fantasma(get_parent(), titere, Color(0.45, 0.85, 1.0))
+		await get_tree().create_timer(0.035).timeout
 
 
 # ---------- ATAQUES ----------
@@ -556,6 +590,27 @@ func _on_ataque_golpeo(body: Node2D) -> void:
 	if body.has_method("recibir_dano"):
 		body.call("recibir_dano", stats.dano_ataque)
 		Sonidos.reproducir(&"impacto", -3.0)
+		# GOLPE POGO: atacando hacia abajo en el aire rebotas sobre lo que golpeas (como en Hollow Knight)
+		if absf(area_ataque.rotation - PI / 2.0) < 0.1 and not is_on_floor():
+			pogo()
+		elif area_ataque.rotation == 0.0 or absf(absf(area_ataque.rotation) - PI) < 0.1:
+			# Pequeno retroceso propio al golpear de lado (se siente el impacto)
+			_retroceso = 0.08
+			velocity.x = -cos(area_ataque.rotation) * 70.0
+
+
+const VEL_POGO: float = -260.0
+
+
+## Rebote del golpe hacia abajo: impulso hacia arriba y recupera el doble salto y el dash.
+func pogo() -> void:
+	velocity.y = minf(VEL_POGO, stats.velocidad_salto * 0.9)
+	can_double_jump = true
+	InGameData.can_dash = true
+	InGameData._dash_restante = 0.0
+	Juice.anillo(get_parent(), global_position + Vector2(0, 22.0), Color(0.8, 1.0, 1.0, 0.9), 16.0, 0.25, 0.45)
+	Juice.chispas(get_parent(), global_position + Vector2(0, 24.0), Vector2.DOWN, Color(0.7, 1.0, 1.0))
+	Sonidos.reproducir(&"salto", -8.0, 0.05)
 
 
 func _intentar_magia() -> void:
@@ -682,7 +737,19 @@ func damage_jugador(_body: Node2D) -> void:
 	InGameData.cambiar_vida(-DANO_ENEMIGO)
 	InGameData.personaje_hurt.emit()
 	Sonidos.reproducir(&"dano", -2.0)
-	EfectosCamara.sacudir(get_tree(), 2.5, 0.22)
+	# Que se SIENTA el golpe: sacudida fuerte, pausa corta (como en Hollow Knight) y retroceso
+	EfectosCamara.sacudir(get_tree(), 5.0, 0.35)
+	EfectosCamara.pausa_golpe(get_tree(), 0.12)
+	var lado: float = -_mirada_x
+	if _body != null:
+		lado = signf(global_position.x - _body.global_position.x)
+		if lado == 0.0:
+			lado = -_mirada_x
+	if not pegado_pared and not dashing:
+		_retroceso = 0.18
+		velocity = Vector2(lado * 170.0, -150.0)
+	Juice.chispas(get_parent(), global_position + centro_cuerpo, Vector2(lado, -0.4), Color(1.0, 0.3, 0.25))
+	Juice.anillo(get_parent(), global_position + centro_cuerpo, Color(1.0, 0.35, 0.3, 0.9), 22.0, 0.3)
 	cooldown_damage()
 	if InGameData.vida <= 0:
 		_muerto = true

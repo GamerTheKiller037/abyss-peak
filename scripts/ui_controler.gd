@@ -26,6 +26,9 @@ const COLOR_BLOQUEADO: Color = Color(0.2, 0.2, 0.2)
 const COLOR_DESBLOQUEADO: Color = Color(1.0, 1.0, 1.0)
 
 var dash_timer: float = 0.0
+## Barras dibujadas a mano (BarrasHud). Si lo desactivas vuelven las ProgressBar simples.
+@export var usar_barras_nuevas: bool = true
+var _barras: BarrasHud
 
 
 func _ready() -> void:
@@ -39,6 +42,15 @@ func _ready() -> void:
 		_ocultar_porcentaje(progress_esencia)
 
 	InGameData.updateUI.connect(actualizarUI)
+	# Barras nuevas dibujadas a mano. Las ProgressBar de la escena se conservan (los @export
+	# siguen funcionando) pero se hacen invisibles: las BarrasHud leen InGameData directamente.
+	if usar_barras_nuevas:
+		for b in [progress_life, progress_stamine, progress_esencia]:
+			if b != null:
+				(b as CanvasItem).self_modulate.a = 0.0
+		_barras = BarrasHud.new()
+		add_child(_barras)
+		move_child(_barras, 0)
 	actualizarUI()
 
 
@@ -54,6 +66,9 @@ func _process(delta: float) -> void:
 
 
 func _actualizar_cooldown_dash(_delta: float) -> void:
+	# El icono del dash se coloca a la derecha de la barra mas larga
+	if dash_icon_timer != null and _barras != null:
+		dash_icon_timer.position = Vector2(6.0 + BarrasHud.X0 + maxf(_barras.ancho_vida(), 70.0) + 8.0, 4.0)
 	# El enfriamiento lo lleva InGameData; aqui solo se dibuja el progreso del icono
 	if dash_icon_timer == null or not InGameData.dash_unlock:
 		return

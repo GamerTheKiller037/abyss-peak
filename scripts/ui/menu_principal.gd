@@ -94,6 +94,59 @@ func _crear_oceano() -> void:
 	plancton.scale_amount_max = 2.0
 	plancton.color = Color(0.75, 0.95, 1.0, 0.7)
 	add_child(plancton)
+	# Burbujas grandes que suben bamboleandose
+	var burbujas: CPUParticles2D = CPUParticles2D.new()
+	burbujas.amount = 26
+	burbujas.lifetime = 7.0
+	burbujas.preprocess = 7.0
+	burbujas.position = Vector2(213, 250)
+	burbujas.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
+	burbujas.emission_rect_extents = Vector2(220, 4)
+	burbujas.direction = Vector2(0, -1)
+	burbujas.spread = 8.0
+	burbujas.gravity = Vector2(0, -6)
+	burbujas.initial_velocity_min = 18.0
+	burbujas.initial_velocity_max = 40.0
+	burbujas.tangential_accel_min = -10.0
+	burbujas.tangential_accel_max = 10.0
+	burbujas.scale_amount_min = 1.5
+	burbujas.scale_amount_max = 4.0
+	var gb: Gradient = Gradient.new()
+	gb.set_color(0, Color(0.85, 0.97, 1.0, 0.0))
+	gb.add_point(0.15, Color(0.85, 0.97, 1.0, 0.75))
+	gb.set_color(1, Color(0.85, 0.97, 1.0, 0.0))
+	burbujas.color_ramp = gb
+	add_child(burbujas)
+	# Motas que brillan (bioluminiscencia) y nieve marina que cae despacio
+	var motas: CPUParticles2D = CPUParticles2D.new()
+	motas.amount = 40
+	motas.lifetime = 6.0
+	motas.preprocess = 6.0
+	motas.position = Vector2(213, 120)
+	motas.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
+	motas.emission_rect_extents = Vector2(220, 120)
+	motas.gravity = Vector2(0, 2)
+	motas.initial_velocity_min = 1.0
+	motas.initial_velocity_max = 5.0
+	motas.spread = 180.0
+	motas.scale_amount_min = 1.0
+	motas.scale_amount_max = 2.0
+	var gm: Gradient = Gradient.new()
+	gm.set_color(0, Color(0.4, 1.0, 0.9, 0.0))
+	gm.add_point(0.5, Color(0.5, 1.0, 0.9, 0.9))
+	gm.set_color(1, Color(0.4, 1.0, 0.9, 0.0))
+	motas.color_ramp = gm
+	add_child(motas)
+	# Un banco de peces pequenos que cruza de vez en cuando
+	for i in 12:
+		var pez: Polygon2D = Polygon2D.new()
+		pez.polygon = TitereMarino.pts([0, 0, 4, -1.5, 7, 0, 4, 1.5, 0, 0, -2, -1.5, -2, 1.5])
+		pez.color = Color(0.55, 0.8, 0.9, 0.7)
+		pez.position = Vector2(-60.0 - rng.randf_range(0, 50), 150.0 + rng.randf_range(-16, 16))
+		pez.set_meta(&"vel", 30.0)
+		pez.set_meta(&"banco", true)
+		add_child(pez)
+		_siluetas.append(pez)
 	var luz: PointLight2D = PointLight2D.new()
 	luz.texture = GeneradorTiles.textura_luz()
 	luz.position = Vector2(213, 20)
@@ -111,7 +164,7 @@ func _process(delta: float) -> void:
 		s.position.x += float(s.get_meta(&"vel")) * delta
 		s.position.y += sin(_t + s.position.x * 0.02) * 0.05
 		if s.position.x > 450.0:
-			s.position.x = -30.0
+			s.position.x = -30.0 if not s.has_meta(&"banco") else -200.0 - randf_range(0, 40)
 	for a in _algas:
 		var f: float = float(a.get_meta(&"fase"))
 		var pts: PackedVector2Array = a.points

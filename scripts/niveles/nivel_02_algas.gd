@@ -109,6 +109,5 @@ func _disenar(m: MapaNivel) -> void:
 	m.antorcha(54, 65, ambar, 1.2, 3.5)
 
 	# --- Pistas ---
-	m.pista(4, 70, 8, 6, "Bosque de Algas: plataformas finas. Mantener Espacio salta mas alto.")
 	m.pista(78, 48, 6, 6, "Chimenea: pegate a un muro y salta (Espacio) hacia el otro. Gasta estamina.")
 	m.pista(66, 46, 6, 4, "Las corrientes de agua te empujan hacia arriba.")

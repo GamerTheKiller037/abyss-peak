@@ -242,7 +242,9 @@ func _process(delta: float) -> void:
 	elif caminando:
 		dy = -absf(sin(_t * 14.0)) * 1.2
 	else:
-		escala = Vector2(1.0 + sin(_t * 2.5) * 0.025, 1.0 - sin(_t * 2.5) * 0.03)
+		# Respiracion + leve balanceo de la cabeza en reposo
+		escala = Vector2(1.0 + sin(_t * 2.5) * 0.045, 1.0 - sin(_t * 2.5) * 0.055)
+		rot = sin(_t * 1.1) * 0.04
 
 	_cuerpo.rotation = rot
 	_cuerpo.scale = Vector2(escala.x * mirada, escala.y)

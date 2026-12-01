@@ -110,7 +110,4 @@ func _disenar(m: MapaNivel) -> void:
 	m.antorcha(48, 13, Color(0.5, 0.85, 1.0), 1.0, 3.0)
 
 	# --- Pistas ---
-	m.pista(4, 50, 10, 4, "A / D: moverse     Espacio: saltar     Clic derecho: dash")
-	m.pista(34, 50, 8, 4, "Clic izquierdo: espada (W / S cambian la direccion)     Shift: magia oscura")
-	m.pista(53, 50, 8, 4, "Sube por las plataformas. Los pisos delgados se atraviesan desde abajo.")
 	m.pista(52, 10, 4, 4, "Derrota al Guardian Hundido para abrir el portal.")

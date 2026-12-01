@@ -83,8 +83,8 @@ func _ready() -> void:
 	# Vinieta roja que late cuando queda poca vida (por debajo del 30%)
 	var g: Gradient = Gradient.new()
 	g.set_color(0, Color(0.6, 0.0, 0.05, 0.0))
-	g.add_point(0.6, Color(0.6, 0.0, 0.05, 0.0))
-	g.set_color(1, Color(0.6, 0.0, 0.05, 0.55))
+	g.add_point(0.78, Color(0.6, 0.0, 0.05, 0.0))
+	g.set_color(1, Color(0.6, 0.0, 0.05, 0.38))   # mas discreta: solo los bordes
 	var tex: GradientTexture2D = GradientTexture2D.new()
 	tex.gradient = g
 	tex.fill = GradientTexture2D.FILL_RADIAL
@@ -240,6 +240,6 @@ func _process(delta: float) -> void:
 	if _suma_t <= 0.0 or real < _mostrado:
 		_mostrado = move_toward(_mostrado, real, maxf(40.0, absf(real - _mostrado) * 4.0) * delta)
 	_contador.text = str(int(round(_mostrado)))
-	var poca: bool = InGameData.vida > 0 and float(InGameData.vida) <= float(InGameData.vida_max) * 0.3
-	var objetivo: float = (0.55 + 0.35 * sin(_t * 4.0)) if poca else 0.0
+	var poca: bool = InGameData.vida > 0 and float(InGameData.vida) <= float(InGameData.vida_max) * 0.25
+	var objetivo: float = (0.4 + 0.15 * sin(_t * 2.5)) if poca else 0.0
 	_vineta.modulate.a = move_toward(_vineta.modulate.a, objetivo, delta * 2.0)

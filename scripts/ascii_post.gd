@@ -22,6 +22,10 @@ const CELDA_ENTIDAD_720: float = 11.0
 ## Ajustes globales (los cambia el menu de Opciones; se aplican a cualquier AsciiPost activo).
 static var activo_global: bool = true
 static var escala_celda_global: float = 1.0
+## Tamano por capa (Opciones > Video). 0.75 = el minimo, que es el valor por defecto.
+static var escala_fondo_global: float = 0.75
+static var escala_terreno_global: float = 0.75
+static var escala_entidad_global: float = 0.75
 
 ## Tamano de celda del terreno en pixeles de pantalla a 1280x720 (los otros dos se derivan de este).
 @export_range(4.0, 16.0, 1.0) var tamano_celda: float = CELDA_TERRENO_720
@@ -119,9 +123,9 @@ func _sincronizar() -> void:
 	_aplicar_parametro(&"origen_px", final.origin)
 	_aplicar_parametro(&"camara", ct.origin)
 	_aplicar_parametro(&"tam_base", Vector2(_tam_base()))
-	_aplicar_parametro(&"cs_fondo", maxf(3.0, roundf(CELDA_FONDO_720 * f)))
-	_aplicar_parametro(&"cs_terreno", maxf(5.0, roundf(CELDA_TERRENO_720 * f)))
-	_aplicar_parametro(&"cs_entidad", maxf(8.0, roundf(CELDA_ENTIDAD_720 * f)))
+	_aplicar_parametro(&"cs_fondo", maxf(3.0, roundf(CELDA_FONDO_720 * f * escala_fondo_global)))
+	_aplicar_parametro(&"cs_terreno", maxf(4.0, roundf(CELDA_TERRENO_720 * f * escala_terreno_global)))
+	_aplicar_parametro(&"cs_entidad", maxf(6.0, roundf(CELDA_ENTIDAD_720 * f * escala_entidad_global)))
 
 
 func alternar() -> void:

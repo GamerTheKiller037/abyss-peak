@@ -63,6 +63,60 @@ func _ready() -> void:
 		_crear_niebla()
 	for i in n_peces:
 		_crear_banco()
+	_crear_burbujas_sueltas()
+	if estilo == "ruinas":
+		_crear_polvo_dorado()
+
+
+## Una que otra burbuja grande que sube por la pantalla (todas las zonas).
+func _crear_burbujas_sueltas() -> void:
+	var b: CPUParticles2D = CPUParticles2D.new()
+	b.amount = 10
+	b.lifetime = 6.0
+	b.preprocess = 6.0
+	b.position = Vector2(0, 140)
+	b.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
+	b.emission_rect_extents = Vector2(240, 8)
+	b.direction = Vector2(0, -1)
+	b.spread = 6.0
+	b.gravity = Vector2(0, -5)
+	b.initial_velocity_min = 14.0
+	b.initial_velocity_max = 30.0
+	b.tangential_accel_min = -8.0
+	b.tangential_accel_max = 8.0
+	b.scale_amount_min = 1.5
+	b.scale_amount_max = 3.5
+	var g: Gradient = Gradient.new()
+	g.set_color(0, Color(0.85, 0.97, 1.0, 0.0))
+	g.add_point(0.15, Color(0.85, 0.97, 1.0, 0.55))
+	g.set_color(1, Color(0.85, 0.97, 1.0, 0.0))
+	b.color_ramp = g
+	b.set_meta(&"ascii_excluir", true)
+	add_child(b)
+
+
+## Templo: polvo dorado que flota en los rayos de luz de los ventanales.
+func _crear_polvo_dorado() -> void:
+	var p: CPUParticles2D = CPUParticles2D.new()
+	p.amount = 30
+	p.lifetime = 7.0
+	p.preprocess = 7.0
+	p.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
+	p.emission_rect_extents = Vector2(240, 140)
+	p.gravity = Vector2(0, 1.5)
+	p.spread = 180.0
+	p.initial_velocity_min = 1.0
+	p.initial_velocity_max = 4.0
+	p.scale_amount_min = 0.8
+	p.scale_amount_max = 1.6
+	var g: Gradient = Gradient.new()
+	g.set_color(0, Color(1.0, 0.85, 0.5, 0.0))
+	g.add_point(0.5, Color(1.0, 0.85, 0.5, 0.7))
+	g.set_color(1, Color(1.0, 0.85, 0.5, 0.0))
+	p.color_ramp = g
+	p.material = _material_aditivo()
+	p.set_meta(&"ascii_excluir", true)
+	add_child(p)
 
 
 func _crear_plancton(cantidad: int) -> void:
