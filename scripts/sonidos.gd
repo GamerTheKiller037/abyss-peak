@@ -9,7 +9,8 @@ extends Node
 const MEZCLA: int = 22050
 const VOCES: int = 10
 const NOMBRES: Array[StringName] = [&"salto", &"golpe", &"impacto", &"dash", &"magia", &"dano",
-	&"muerte_enemigo", &"recoger", &"cascaron", &"altar", &"portal", &"ui_mover", &"ui_aceptar"]
+	&"muerte_enemigo", &"recoger", &"cascaron", &"altar", &"portal", &"ui_mover", &"ui_aceptar",
+	&"beber", &"frasco_vida", &"frasco_esencia", &"lanzar", &"explosion", &"fragmento", &"remanente"]
 
 var _efectos: Dictionary = {}       # StringName -> AudioStream
 var _voces: Array[AudioStreamPlayer] = []
@@ -17,6 +18,14 @@ var _siguiente: int = 0
 var _musica: AudioStreamPlayer
 var _musica_cache: Dictionary = {}  # int -> AudioStreamWAV
 var _zona_actual: int = -99
+var _generando: Dictionary = {}
+var _tareas: Array[int] = []
+
+
+func _exit_tree() -> void:
+	# Al cerrar el juego, espera a que termine de generarse la musica (evita errores al salir)
+	for id in _tareas:
+		WorkerThreadPool.wait_for_task_completion(id)
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
 
@@ -55,13 +64,41 @@ func musica_zona(zona: int) -> void:
 	var s: AudioStream = null
 	if ResourceLoader.exists(ruta):
 		s = load(ruta) as AudioStream
-	else:
-		if not _musica_cache.has(zona):
-			_musica_cache[zona] = _generar_musica(zona)
+	elif _musica_cache.has(zona):
 		s = _musica_cache[zona]
+	elif zona < 0:
+		_musica_cache[zona] = _generar_musica(zona)   # el menu (el que te gusto) se queda igual
+		s = _musica_cache[zona]
+	else:
+		# Cada nivel tiene su propia pieza. Se genera en segundo plano para no trabar la carga.
+		_musica.stop()
+		if not _generando.has(zona):
+			_generando[zona] = true
+			_tareas.append(WorkerThreadPool.add_task(func() -> void:
+				var w: AudioStreamWAV = _generar_musica_nivel(zona)
+				_musica_lista.call_deferred(zona, w)))
+		return
+	_tocar(s)
+
+
+func _tocar(s: AudioStream) -> void:
 	_musica.stream = s
 	_musica.volume_db = -6.0
 	_musica.play()
+
+
+func _musica_lista(zona: int, w: AudioStreamWAV) -> void:
+	_musica_cache[zona] = w
+	_generando.erase(zona)
+	if zona == _zona_actual:
+		_tocar(w)
+
+
+## Genera la musica de un nivel sin reproducirla (para pruebas). Devuelve el stream.
+func generar_musica_ya(zona: int) -> AudioStreamWAV:
+	if not _musica_cache.has(zona):
+		_musica_cache[zona] = _generar_musica_nivel(zona) if zona >= 0 else _generar_musica(zona)
+	return _musica_cache[zona]
 
 
 func detener_musica() -> void:
@@ -121,23 +158,206 @@ func _sintetizar(dur: float, f0: float, f1: float, ruido: float, ataque: float, 
 	return out
 
 
+# ---------- Efectos "serios" (1-dic): tonos graves, ruido filtrado, metal y cola de reverberacion.
+# Nada de ondas cuadradas ni barridos hacia arriba tipo arcade.
+
+func _vacio(dur: float) -> PackedFloat32Array:
+	var a: PackedFloat32Array = PackedFloat32Array()
+	a.resize(int(dur * MEZCLA))
+	return a
+
+
+## Seno con caida exponencial. f0 -> f1 (glissando), decay = constante de caida en segundos.
+func _tono(a: PackedFloat32Array, inicio: float, dur: float, f0: float, f1: float, decay: float,
+		vol: float, ataque: float = 0.004) -> void:
+	var i0: int = int(inicio * MEZCLA)
+	var n: int = int(dur * MEZCLA)
+	var fase: float = 0.0
+	for i in n:
+		if i0 + i >= a.size():
+			break
+		var t: float = float(i) / MEZCLA
+		var f: float = f0 * pow(f1 / f0, float(i) / n)
+		fase += f / MEZCLA
+		var env: float = minf(1.0, t / ataque) * exp(-t / decay)
+		a[i0 + i] += sin(fase * TAU) * env * vol
+
+
+## Ruido filtrado (pasa-bajos de 2 polos) con corte que va de c0 a c1 (0..1) y envolvente.
+func _ruido(a: PackedFloat32Array, inicio: float, dur: float, c0: float, c1: float, ataque: float,
+		decay: float, vol: float) -> void:
+	var i0: int = int(inicio * MEZCLA)
+	var n: int = int(dur * MEZCLA)
+	var p1: float = 0.0
+	var p2: float = 0.0
+	for i in n:
+		if i0 + i >= a.size():
+			break
+		var t: float = float(i) / MEZCLA
+		var c: float = lerpf(c0, c1, float(i) / n)
+		p1 = lerpf(p1, _rng.randf_range(-1.0, 1.0), c)
+		p2 = lerpf(p2, p1, c)
+		var env: float = minf(1.0, t / maxf(ataque, 0.0005)) * exp(-t / decay)
+		a[i0 + i] += p2 * env * vol * 2.0
+
+
+## Campana / metal: parciales inarmonicos.
+func _metal(a: PackedFloat32Array, inicio: float, base: float, parciales: Array[float], decay: float, vol: float) -> void:
+	for k in parciales.size():
+		_tono(a, inicio, minf(decay * 5.0, float(a.size()) / MEZCLA - inicio), base * parciales[k],
+			base * parciales[k], decay / (1.0 + k * 0.6), vol / (1.0 + k * 0.8), 0.002)
+
+
+## Reverberacion barata (3 peines con realimentacion): da "peso" y espacio de cueva.
+func _reverb(a: PackedFloat32Array, mezcla: float, realim: float = 0.55) -> PackedFloat32Array:
+	var cola: int = int(0.35 * MEZCLA)
+	var out: PackedFloat32Array = PackedFloat32Array()
+	out.resize(a.size() + cola)
+	for i in a.size():
+		out[i] = a[i]
+	var retardos: Array[int] = [int(0.0297 * MEZCLA), int(0.0371 * MEZCLA), int(0.0411 * MEZCLA)]
+	var humedo: PackedFloat32Array = PackedFloat32Array()
+	humedo.resize(out.size())
+	for d in retardos:
+		var buf: PackedFloat32Array = PackedFloat32Array()
+		buf.resize(out.size())
+		for i in out.size():
+			var x: float = out[i]
+			if i >= d:
+				x += buf[i - d] * realim
+			buf[i] = x
+			humedo[i] += x / 3.0
+	var prev: float = 0.0
+	for i in out.size():
+		prev = lerpf(prev, humedo[i], 0.3)  # cola oscura
+		out[i] = out[i] * (1.0 - mezcla * 0.5) + prev * mezcla
+	return out
+
+
+func _final(a: PackedFloat32Array, vol: float = 1.0) -> AudioStreamWAV:
+	var pico: float = 0.001
+	for x in a:
+		pico = maxf(pico, absf(x))
+	var g: float = vol * 0.85 / pico
+	for i in a.size():
+		a[i] *= g
+	# micro desvanecido final para que no haga "clic"
+	var fin: int = mini(200, a.size())
+	for i in fin:
+		a[a.size() - 1 - i] *= float(i) / fin
+	return _wav(a)
+
+
 func _generar(n: StringName) -> AudioStreamWAV:
 	_rng.seed = hash(n)
+	var a: PackedFloat32Array
 	match n:
-		&"salto": return _wav(_sintetizar(0.14, 260.0, 520.0, 0.05, 0.005, 2.0, 0.6, 1))
-		&"golpe": return _wav(_sintetizar(0.12, 900.0, 300.0, 0.75, 0.002, 2.5, 0.35))
-		&"impacto": return _wav(_sintetizar(0.18, 140.0, 55.0, 0.45, 0.002, 2.0, 0.25))
-		&"dash": return _wav(_sintetizar(0.22, 600.0, 180.0, 0.9, 0.02, 1.4, 0.18))
-		&"magia": return _wav(_sintetizar(0.45, 180.0, 720.0, 0.15, 0.03, 1.2, 0.45, 1, 0.04))
-		&"dano": return _wav(_sintetizar(0.25, 220.0, 70.0, 0.55, 0.002, 1.6, 0.3, 2))
-		&"muerte_enemigo": return _wav(_sintetizar(0.5, 320.0, 40.0, 0.6, 0.004, 1.3, 0.22, 2))
-		&"recoger": return _wav(_sintetizar(0.2, 660.0, 1320.0, 0.0, 0.005, 1.5, 0.7, 1))
-		&"cascaron": return _wav(_sintetizar(0.35, 110.0, 220.0, 0.3, 0.01, 1.5, 0.3, 2))
-		&"altar": return _wav(_sintetizar(1.2, 523.0, 523.0, 0.0, 0.02, 1.8, 0.5, 1, 0.01))
-		&"portal": return _wav(_sintetizar(0.9, 120.0, 900.0, 0.2, 0.2, 1.0, 0.35, 0, 0.05))
-		&"ui_mover": return _wav(_sintetizar(0.05, 880.0, 880.0, 0.0, 0.002, 2.0, 0.6, 1))
-		&"ui_aceptar": return _wav(_sintetizar(0.12, 660.0, 990.0, 0.0, 0.003, 1.5, 0.6, 1))
-	return _wav(_sintetizar(0.1, 440.0, 440.0, 0.0, 0.01, 2.0))
+		&"salto":        # impulso en el agua: soplo grave y suave
+			a = _vacio(0.22)
+			_ruido(a, 0.0, 0.22, 0.05, 0.02, 0.02, 0.07, 0.6)
+			_tono(a, 0.0, 0.15, 120.0, 90.0, 0.05, 0.35)
+			return _final(_reverb(a, 0.25), 0.55)
+		&"golpe":        # tajo: aire cortado, sin pitido
+			a = _vacio(0.18)
+			_ruido(a, 0.0, 0.18, 0.35, 0.06, 0.015, 0.05, 1.0)
+			return _final(a, 0.6)
+		&"impacto":      # golpe seco con cuerpo
+			a = _vacio(0.3)
+			_tono(a, 0.0, 0.3, 95.0, 48.0, 0.07, 1.0, 0.001)
+			_ruido(a, 0.0, 0.08, 0.5, 0.1, 0.001, 0.015, 0.8)
+			_metal(a, 0.0, 310.0, [1.0, 2.41, 3.9], 0.03, 0.15)
+			return _final(_reverb(a, 0.3), 0.9)
+		&"dash":         # corriente de agua
+			a = _vacio(0.3)
+			_ruido(a, 0.0, 0.3, 0.03, 0.12, 0.06, 0.09, 1.0)
+			_tono(a, 0.0, 0.25, 70.0, 55.0, 0.1, 0.3, 0.03)
+			return _final(a, 0.6)
+		&"magia":        # zumbido oscuro + soplo que crece
+			a = _vacio(0.7)
+			_tono(a, 0.0, 0.7, 73.0, 65.0, 0.35, 0.8, 0.06)
+			_tono(a, 0.0, 0.7, 110.0, 98.0, 0.3, 0.4, 0.08)
+			_ruido(a, 0.05, 0.5, 0.02, 0.15, 0.25, 0.25, 0.5)
+			_metal(a, 0.1, 440.0, [1.0, 1.5, 2.76], 0.2, 0.08)
+			return _final(_reverb(a, 0.45), 0.75)
+		&"dano":         # golpe sordo al cuerpo
+			a = _vacio(0.35)
+			_tono(a, 0.0, 0.35, 120.0, 55.0, 0.09, 1.0, 0.001)
+			_ruido(a, 0.0, 0.2, 0.25, 0.05, 0.001, 0.05, 0.7)
+			return _final(_reverb(a, 0.3), 0.9)
+		&"muerte_enemigo":  # chapoteo organico que se apaga
+			a = _vacio(0.7)
+			_tono(a, 0.0, 0.7, 180.0, 38.0, 0.18, 0.8, 0.002)
+			_ruido(a, 0.0, 0.5, 0.15, 0.02, 0.003, 0.12, 0.8)
+			for k in 4:
+				_tono(a, 0.08 + k * 0.09, 0.08, 260.0 - k * 30.0, 150.0, 0.025, 0.25)  # burbujas
+			return _final(_reverb(a, 0.4), 0.85)
+		&"recoger":      # tintineo de vidrio, discreto
+			a = _vacio(0.4)
+			_metal(a, 0.0, 1180.0, [1.0, 1.53, 2.31], 0.09, 0.5)
+			return _final(_reverb(a, 0.35), 0.45)
+		&"cascaron":     # caparazon que encaja: metal grave
+			a = _vacio(0.8)
+			_tono(a, 0.0, 0.4, 90.0, 60.0, 0.1, 0.8, 0.001)
+			_metal(a, 0.0, 180.0, [1.0, 2.29, 3.71, 5.63], 0.18, 0.6)
+			return _final(_reverb(a, 0.4), 0.85)
+		&"altar":        # campana profunda
+			a = _vacio(2.2)
+			_metal(a, 0.0, 110.0, [1.0, 2.0, 2.52, 3.0, 4.2], 0.7, 0.8)
+			_tono(a, 0.0, 2.2, 55.0, 55.0, 0.9, 0.4, 0.05)
+			return _final(_reverb(a, 0.5, 0.6), 0.8)
+		&"portal":       # oleada grave que crece y se va
+			a = _vacio(1.4)
+			_ruido(a, 0.0, 1.4, 0.01, 0.08, 0.6, 0.6, 1.0)
+			_tono(a, 0.0, 1.4, 55.0, 82.0, 0.7, 0.6, 0.5)
+			_tono(a, 0.2, 1.2, 110.0, 165.0, 0.5, 0.25, 0.4)
+			return _final(_reverb(a, 0.5), 0.75)
+		&"ui_mover":     # tic suave
+			a = _vacio(0.08)
+			_tono(a, 0.0, 0.08, 520.0, 500.0, 0.015, 0.6, 0.001)
+			return _final(a, 0.3)
+		&"ui_aceptar":   # campanita grave
+			a = _vacio(0.5)
+			_metal(a, 0.0, 330.0, [1.0, 2.0, 3.01], 0.12, 0.6)
+			return _final(_reverb(a, 0.35), 0.45)
+		&"beber":        # trago: dos burbujas graves
+			a = _vacio(0.45)
+			_tono(a, 0.0, 0.12, 140.0, 95.0, 0.04, 0.8, 0.01)
+			_tono(a, 0.18, 0.12, 130.0, 85.0, 0.04, 0.8, 0.01)
+			_ruido(a, 0.0, 0.4, 0.04, 0.02, 0.05, 0.15, 0.3)
+			return _final(a, 0.6)
+		&"frasco_vida":  # calido: acorde que se abre
+			a = _vacio(1.4)
+			for f in [196.0, 246.9, 293.7, 392.0]:
+				_tono(a, 0.0, 1.4, f, f, 0.45, 0.4, 0.12)
+			_metal(a, 0.05, 784.0, [1.0, 1.5], 0.3, 0.1)
+			return _final(_reverb(a, 0.5), 0.7)
+		&"frasco_esencia":  # oscuro: grave que desciende y brillo frio
+			a = _vacio(1.4)
+			_tono(a, 0.0, 1.4, 98.0, 82.0, 0.5, 0.8, 0.15)
+			_tono(a, 0.0, 1.4, 146.8, 123.5, 0.45, 0.5, 0.15)
+			_metal(a, 0.1, 932.0, [1.0, 1.41, 2.1], 0.35, 0.12)
+			return _final(_reverb(a, 0.55), 0.7)
+		&"lanzar":
+			a = _vacio(0.15)
+			_ruido(a, 0.0, 0.15, 0.25, 0.08, 0.02, 0.04, 1.0)
+			return _final(a, 0.45)
+		&"explosion":    # estallido de tinta bajo el agua
+			a = _vacio(1.0)
+			_tono(a, 0.0, 1.0, 70.0, 32.0, 0.25, 1.0, 0.002)
+			_ruido(a, 0.0, 0.9, 0.2, 0.02, 0.002, 0.2, 1.0)
+			return _final(_reverb(a, 0.45), 0.95)
+		&"fragmento":    # destello muy suave
+			a = _vacio(0.3)
+			_metal(a, 0.0, 1568.0, [1.0, 1.5], 0.06, 0.4)
+			return _final(_reverb(a, 0.3), 0.3)
+		&"remanente":    # recuperar tus fragmentos: campanas que se juntan
+			a = _vacio(1.8)
+			for k in 4:
+				_metal(a, k * 0.07, [261.6, 329.6, 392.0, 523.3][k], [1.0, 2.0, 2.76], 0.5, 0.5)
+			return _final(_reverb(a, 0.5, 0.6), 0.8)
+	a = _vacio(0.1)
+	_tono(a, 0.0, 0.1, 440.0, 440.0, 0.03, 0.5)
+	return _final(a, 0.4)
 
 
 # Drone ambiental en bucle: acorde menor grave con respiracion lenta + "agua" filtrada.
@@ -166,3 +386,110 @@ func _generar_musica(zona: int) -> AudioStreamWAV:
 		var olas: float = 0.5 + 0.5 * sin(TAU * t * 2.0 / DUR)
 		out[i] = (s * 0.32 + prev * 0.5 * olas) * 0.8
 	return _wav(out, true, FREC)
+
+
+# ---------- Musica de cada nivel (1-dic): una pieza distinta por zona ----------
+#  0 Refugio en Ruinas: campanas lentas y solemnes sobre un fondo de piedra (re dorico).
+#  1 El Abismo: latido grave, tritono oscuro y destellos metalicos lejanos.
+#  2 Bosque de Algas: arpegio fluido y suave (sol pentatonico) que mece como las algas.
+#  3 La Superficie: coro amplio y una melodia lenta que se abre hacia la luz (mi mayor).
+const FREC_MUSICA: int = 11025
+const DUR_MUSICA: float = 24.0
+
+
+func _generar_musica_nivel(zona: int) -> AudioStreamWAV:
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = 9100 + zona * 37
+	var n: int = int(DUR_MUSICA * FREC_MUSICA)
+	var out: PackedFloat32Array = PackedFloat32Array()
+	out.resize(n)
+	var notas: Array = []   # [inicio s, frecuencia, caida s, volumen, timbre]
+	var pad: Array[float] = []
+	var vol_pad: float = 0.3
+	var ruido_vol: float = 0.25
+	var latido: bool = false
+	match zona:
+		0:
+			pad = [73.4, 110.0, 146.8]
+			var escala: Array[float] = [293.7, 329.6, 349.2, 392.0, 440.0, 493.9, 523.3]
+			var t: float = 0.0
+			while t < DUR_MUSICA - 0.5:
+				notas.append([t, escala[rng.randi_range(0, 4)], 2.2, 0.32, 1])
+				t += [1.5, 1.5, 3.0][rng.randi_range(0, 2)]
+			for k in 3:
+				notas.append([k * 8.0, 73.4, 5.0, 0.55, 1])   # campana grave
+		1:
+			pad = [41.2, 58.3]   # tritono
+			vol_pad = 0.35
+			ruido_vol = 0.4
+			latido = true
+			for k in 7:
+				notas.append([rng.randf_range(0.0, DUR_MUSICA - 1.0), rng.randf_range(900.0, 1600.0), 1.6, 0.12, 2])
+		2:
+			pad = [98.0, 146.8, 196.0]
+			vol_pad = 0.22
+			var penta: Array[float] = [392.0, 440.0, 493.9, 587.3, 659.3, 784.0]
+			var patron: Array[int] = [0, 2, 4, 3, 1, 3, 5, 2]
+			for k in int(DUR_MUSICA / 0.375):
+				var idx: int = patron[k % patron.size()]
+				if k % 16 >= 12:
+					idx = maxi(0, idx - 1)
+				notas.append([k * 0.375, penta[idx] * (0.5 if (k / 32) % 2 == 1 else 1.0), 0.9, 0.16, 0])
+		_:
+			pad = [82.4, 123.5, 164.8, 207.7, 246.9]
+			vol_pad = 0.26
+			ruido_vol = 0.15
+			var mel: Array[float] = [329.6, 415.3, 493.9, 440.0, 415.3, 370.0, 329.6, 370.0, 415.3, 493.9, 554.4, 493.9]
+			for k in mel.size():
+				notas.append([k * 2.0, mel[k], 2.6, 0.26, 0])
+	# Fondo: pad con frecuencias enteras por ciclo (bucle sin saltos) y respiracion lenta
+	var prev: float = 0.0
+	for i in n:
+		var t: float = float(i) / FREC_MUSICA
+		var sp: float = 0.0
+		for k in pad.size():
+			var f: float = roundf(pad[k] * DUR_MUSICA) / DUR_MUSICA
+			var lfo: float = 0.6 + 0.4 * sin(TAU * t * (k + 1) / DUR_MUSICA + k)
+			sp += sin(TAU * f * t) * lfo / (k + 1.2)
+			if zona == 3:  # "coro": segunda voz desafinada apenas
+				sp += sin(TAU * (f + 2.0 / DUR_MUSICA * 3.0) * t) * lfo / (k + 1.2) * 0.6
+		prev = lerpf(prev, rng.randf_range(-1.0, 1.0), 0.03)
+		var olas: float = 0.5 + 0.5 * sin(TAU * t * 3.0 / DUR_MUSICA)
+		var s2: float = sp * vol_pad + prev * ruido_vol * olas
+		if latido:
+			var fase_l: float = fmod(t, 1.6)
+			for golpe in [0.0, 0.28]:
+				var dt: float = fase_l - golpe
+				if dt >= 0.0 and dt < 0.35:
+					s2 += sin(TAU * 46.0 * dt) * exp(-dt / 0.07) * 0.6
+		out[i] = s2
+	# Notas (con la cola "envuelta" al principio para que el bucle sea continuo)
+	for nota in notas:
+		var i0: int = int(float(nota[0]) * FREC_MUSICA)
+		var f: float = float(nota[1])
+		var caida: float = float(nota[2])
+		var vol: float = float(nota[3])
+		var timbre: int = int(nota[4])
+		var largo: int = int(caida * 4.0 * FREC_MUSICA)
+		for j in largo:
+			var t2: float = float(j) / FREC_MUSICA
+			var env: float = minf(1.0, t2 / (0.08 if timbre == 0 else 0.004)) * exp(-t2 / caida)
+			var v: float = sin(TAU * f * t2)
+			if timbre == 1:    # campana: parciales inarmonicos
+				v += 0.5 * sin(TAU * f * 2.76 * t2) * exp(-t2 / (caida * 0.4)) + 0.3 * sin(TAU * f * 5.4 * t2) * exp(-t2 / (caida * 0.2))
+			elif timbre == 2:  # destello metalico
+				v = sin(TAU * f * t2) + 0.6 * sin(TAU * f * 1.47 * t2)
+			else:              # suave, con una octava debil
+				v += 0.25 * sin(TAU * f * 2.0 * t2)
+			out[(i0 + j) % n] += v * env * vol
+	# Mismo volumen percibido que la musica del menu (RMS ~0.1), sin saturar
+	var pico: float = 0.001
+	var suma: float = 0.0
+	for x in out:
+		pico = maxf(pico, absf(x))
+		suma += x * x
+	var rms: float = sqrt(suma / n)
+	var g: float = minf(0.1 / maxf(rms, 0.0001), 0.85 / pico)
+	for i in n:
+		out[i] = out[i] * g
+	return _wav(out, true, FREC_MUSICA)

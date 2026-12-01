@@ -10,7 +10,7 @@
 extends Node
 
 const NUM_ESPACIOS: int = 3
-const VERSION: int = 1
+const VERSION: int = 2 # 2: inventario, frascos y fragmentos de luz
 
 ## Espacio activo (0..2). -1 = partida sin espacio (p. ej. lanzar un nivel desde el editor con F6).
 var espacio: int = -1
@@ -59,6 +59,7 @@ func nueva_partida(i: int) -> void:
 	jefes_derrotados = [false, false, false, false]
 	tiempo_jugado = 0.0
 	InGameData.reiniciar_partida()
+	Inventario.reiniciar()
 	punto = {"nivel": 0, "forma": int(FormaStats.Forma.BASE), "esencia": 0.0, "pos": null}
 	guardar()
 	get_tree().change_scene_to_file(NivelBase.RUTAS_NIVELES[0])
@@ -74,6 +75,7 @@ func cargar_partida(i: int) -> bool:
 	for k in mini(j.size(), 4):
 		jefes_derrotados[k] = bool(j[k])
 	tiempo_jugado = float(d.get("tiempo", 0.0))
+	Inventario.desde_diccionario(d.get("inventario", {}))
 	var pos: Variant = null
 	var p: Array = d.get("pos", [])
 	if p.size() == 2:
@@ -120,6 +122,7 @@ func guardar() -> void:
 		"pos": [pos.x, pos.y] if pos is Vector2 else [],
 		"jefes": jefes_derrotados,
 		"tiempo": tiempo_jugado,
+		"inventario": Inventario.a_diccionario(),
 		"fecha": Time.get_datetime_string_from_system(false, true),
 	}
 	var f: FileAccess = FileAccess.open(ruta(espacio), FileAccess.WRITE)

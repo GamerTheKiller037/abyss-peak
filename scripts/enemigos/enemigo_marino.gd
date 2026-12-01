@@ -16,6 +16,8 @@ enum Estado { PATRULLA, AVISO, EMBISTE, ATAQUE, RECUPERA, MUERTO }
 @export var id_enemigo: String = "gusano_abisal"
 
 var datos: Dictionary = {}
+## Jefes y minijefes: 75% de la vida del catalogo (pedido del 1-dic). El dano del jugador no cambia.
+const MULT_VIDA_JEFES: float = 0.75
 var vida: int = 20
 var vida_max: int = 20
 var comp: int = 0
@@ -49,6 +51,8 @@ var _ancho_barra: float = 20.0
 func _ready() -> void:
 	datos = CatalogoEnemigos.datos(id_enemigo)
 	vida_max = int(datos["vida"])
+	if self is MiniJefe:
+		vida_max = roundi(vida_max * MULT_VIDA_JEFES) # jefes y minijefes un poco menos resistentes
 	vida = vida_max
 	comp = int(datos["comp"])
 	vel = float(datos["vel"])
@@ -383,17 +387,27 @@ func _morir() -> void:
 
 
 func _soltar_botin() -> void:
-	var escenas: Array[PackedScene] = []
+	# Fragmentos de luz (la moneda): mas cuanto mas fuerte es el enemigo
+	var valor: int = int(datos["vida"]) * (3 if resistente else 1)
+	OrbeLuz.regar(get_parent(), _centro(), valor)
+	# Frascos y objetos (van al inventario al recogerlos). Menos frecuentes que las antiguas pociones.
+	var botin: Array[Dictionary] = []
 	var azar: float = randf()
 	if resistente:
-		escenas = [POCION_VIDA, POCION_ESENCIA]
-	elif azar < 0.30:
-		escenas = [POCION_VIDA]
-	elif azar < 0.55:
-		escenas = [POCION_ESENCIA]
+		botin = [{"t": Consumible.Tipo.VIDA}, {"t": Consumible.Tipo.ESENCIA},
+			{"t": Consumible.Tipo.OBJETO, "id": Inventario.ORDEN_OBJETOS.pick_random()}]
+	elif azar < 0.14:
+		botin = [{"t": Consumible.Tipo.VIDA}]
+	elif azar < 0.22:
+		botin = [{"t": Consumible.Tipo.ESENCIA}]
+	elif azar < 0.36:
+		botin = [{"t": Consumible.Tipo.OBJETO, "id": ["cuchillo_coral", "cuchillo_coral", "bomba_tinta", "alga_curativa", "perla_aliento"].pick_random()}]
 	var k: int = 0
-	for escena in escenas:
-		var p: Node2D = escena.instantiate() as Node2D
+	for b in botin:
+		var escena: PackedScene = POCION_ESENCIA if b["t"] == Consumible.Tipo.ESENCIA else POCION_VIDA
+		var p: Consumible = escena.instantiate() as Consumible
+		p.tipo = b["t"]
+		p.id_objeto = String(b.get("id", "cuchillo_coral"))
 		get_parent().add_child.call_deferred(p)
 		p.set.call_deferred("global_position", _centro() + Vector2(float(k) * 14.0 - 7.0, -6.0))
 		k += 1

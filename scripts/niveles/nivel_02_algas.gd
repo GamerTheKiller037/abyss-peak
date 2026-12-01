@@ -11,6 +11,7 @@ func _configurar() -> void:
 	ancho = 96
 	alto = 80
 	semilla = 37
+	color_antorchas = Color(0.6, 1.0, 0.65)
 	estilo_fondo = "algas"
 	con_burbujas = true
 	color_oscuridad = Color(0.50, 0.72, 0.52)

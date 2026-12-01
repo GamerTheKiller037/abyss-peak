@@ -36,6 +36,12 @@ var tinte_ascii: Color = Color.WHITE
 var semilla: int = 1
 var estilo_fondo: String = "ruinas" # ruinas | abismo | algas | superficie
 var con_burbujas: bool = false
+## Si es true, el nivel se alarga x3 con tramos generados (ver GeneradorTramos).
+var extender_nivel: bool = true
+## Celdas que se desplazo el diseno original hacia la derecha (0 si no se extendio).
+var desplazamiento_x: int = 0
+## Color de las antorchas de los tramos generados.
+var color_antorchas: Color = Color(1.0, 0.7, 0.35)
 
 var mapa: MapaNivel
 var tileset: TileSet
@@ -69,6 +75,12 @@ func _ready() -> void:
 	_configurar()
 	mapa = MapaNivel.new(ancho, alto, semilla)
 	_disenar(mapa)
+	if extender_nivel:
+		# Peticion 1-dic: niveles 3 veces mas largos (2 tramos nuevos antes del diseno original)
+		var r: Dictionary = GeneradorTramos.extender(mapa, semilla, estilo_fondo, indice_nivel, color_antorchas)
+		mapa = r["mapa"]
+		desplazamiento_x = int(r["dx"])
+		ancho = mapa.ancho
 	_decorar()
 	_construir_geometria()
 	_crear_capa_texto()
@@ -79,6 +91,7 @@ func _ready() -> void:
 		_crear_entidad(e)
 	_crear_ambiente()
 	_aplicar_punto_control()
+	_crear_remanente()
 	_mostrar_mensaje("NIVEL %d  -  %s" % [indice_nivel, nombre_nivel], 3.5)
 
 
@@ -197,6 +210,8 @@ func _construir_geometria() -> void:
 	_volcar(_nueva_capa(0, true), mapa.solidos)
 	_volcar(_nueva_capa(11, false), mapa.frente)
 	_volcar(_capa_algas(11), frente_algas)
+	# Mas ambientacion: adornos procedurales por zona (un nodo por trozo de mapa)
+	DecoracionNivel.crear(self, mapa, estilo_fondo, paleta, color_oscuridad, semilla)
 	# Borde brillante en la cara superior de todo lo pisable (peticion 2: caminos legibles)
 	var borde: BordePisable = BordePisable.new()
 	borde.name = "BordePisable"
@@ -276,6 +291,12 @@ func _crear_entidad(e: Dictionary) -> void:
 			var pocion: Node2D = (POCION_ESENCIA if bool(e["esencia"]) else POCION_VIDA).instantiate() as Node2D
 			pocion.position = pie + Vector2(0, -TAM * 0.5)
 			add_child(pocion)
+		"objeto":
+			var obj: Consumible = POCION_VIDA.instantiate() as Consumible
+			obj.tipo = Consumible.Tipo.OBJETO
+			obj.id_objeto = String(e["id"])
+			obj.position = pie + Vector2(0, -TAM * 0.5)
+			add_child(obj)
 		"enemigo", "jefe":
 			var es_jefe: bool = String(e["t"]) == "jefe"
 			if es_jefe and SaveGame.jefes_derrotados[clampi(indice_nivel, 0, 3)]:
@@ -424,6 +445,7 @@ func _crear_ambiente() -> void:
 	ascii.tinte = tinte_ascii
 	add_child(ascii)
 	add_child(HUD.instantiate())
+	add_child(HudInventario.new())
 	_menu_pausa = MenuPausa.new()
 	add_child(_menu_pausa)
 	Sonidos.musica_zona(indice_nivel)
@@ -480,6 +502,10 @@ func _on_jefe_derrotado(_enemigo: EnemigoMarino) -> void:
 
 
 func _on_jugador_muerto() -> void:
+	# Los fragmentos de luz quedan en un Remanente donde caiste (se guarda en la partida)
+	if jugador != null and Inventario.fragmentos > 0:
+		Inventario.dejar_remanente(indice_nivel, jugador.global_position + Vector2(0, 8))
+	SaveGame.guardar()
 	_mostrar_mensaje("Tu cascaron se ha roto...", 3.0)
 	await get_tree().create_timer(1.6).timeout
 	# Reaparece en el ultimo punto de control (entrada del nivel o ultimo altar) con la forma de ese momento
@@ -504,7 +530,18 @@ func _aplicar_punto_control() -> void:
 		SaveGame.marcar_punto(indice_nivel, null)
 
 
+func _crear_remanente() -> void:
+	var r: Dictionary = Inventario.remanente
+	if r.is_empty() or int(r.get("nivel", -1)) != indice_nivel:
+		return
+	var rem: RemanenteLuz = RemanenteLuz.new()
+	rem.configurar(int(r["cantidad"]))
+	rem.position = r["pos"]
+	add_child(rem)
+
+
 func _on_descanso(altar: AltarDescanso) -> void:
+	Inventario.rellenar_en_altar()
 	var pos: Vector2 = altar.global_position + Vector2(0, -19.5)
 	_punto_inicio = pos
 	SaveGame.marcar_punto(indice_nivel, pos)

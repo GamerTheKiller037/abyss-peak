@@ -74,6 +74,17 @@ var floor_coyote: bool = false
 var was_on_floor: bool = false
 var _timer_coyote_suelo: float = 0.0
 
+# Inventario (frascos y objetos rapidos)
+const TIEMPO_BEBER: float = 0.45     # trago: te frena y no puedes atacar (como el Estus)
+const VEL_BEBIENDO: float = 0.35
+var _bebiendo: float = 0.0
+var _beber_esencia: bool = false
+var _cura_pendiente: float = 0.0      # la cura se aplica poco a poco tras el trago
+var _esencia_pendiente: float = 0.0
+var _alga_restante: float = 0.0       # Alga curativa: regeneracion
+var _alga_acum: float = 0.0
+var _enfriamiento_objeto: float = 0.0
+
 # Combate
 var atacando: bool = false
 var _puede_atacar: bool = true
@@ -133,6 +144,9 @@ func _physics_process(delta: float) -> void:
 	if Input.is_action_just_pressed("interactuar"):
 		_interactuar()
 
+	# INVENTARIO: frascos (Q / R), objeto rapido (F) y cambiar objeto (Tab / rueda)
+	_actualizar_inventario(delta)
+
 	# SALTO
 	if Input.is_action_just_pressed("saltar") and not dashing:
 		_intentar_salto()
@@ -181,7 +195,7 @@ func _physics_process(delta: float) -> void:
 			if dashing:
 				velocity.x = direccion * stats.dash_speed
 			else:
-				velocity.x = direccion * stats.velocidad
+				velocity.x = direccion * stats.velocidad * (VEL_BEBIENDO if _bebiendo > 0.0 else 1.0)
 				if not atacando:
 					animacion.flip_h = direccion < 0.0
 
@@ -367,7 +381,7 @@ func change_wall_collision() -> void:
 func start_dash() -> void:
 	dashing = true
 	gravedad_on = false
-	InGameData.can_dash = false
+	InGameData.iniciar_cooldown_dash()
 	Sonidos.reproducir(&"dash", -4.0)
 	await get_tree().create_timer(stats.dash_time).timeout
 	dashing = false
@@ -387,6 +401,8 @@ func _obtener_direccion_ataque() -> Vector2:
 
 
 func _intentar_ataque() -> void:
+	if _bebiendo > 0.0:
+		return
 	if not stats.puede_atacar or not _puede_atacar or dashing or pegado_pared:
 		return
 	if not InGameData.gastar_estamina(COSTO_ATAQUE):
@@ -419,9 +435,11 @@ func _on_ataque_golpeo(body: Node2D) -> void:
 
 
 func _intentar_magia() -> void:
+	if _bebiendo > 0.0:
+		return
 	if not stats.puede_magia or dashing or pegado_pared or proyectil_oscuro_escena == null:
 		return
-	if InGameData.esencia < COSTO_MAGIA_ESENCIA or InGameData.estamina < COSTO_MAGIA_ESTAMINA:
+	if InGameData.esencia < COSTO_MAGIA_ESENCIA or InGameData.estamina <= 0.0:
 		return
 	InGameData.gastar_esencia(COSTO_MAGIA_ESENCIA)
 	InGameData.gastar_estamina(COSTO_MAGIA_ESTAMINA)
@@ -435,10 +453,107 @@ func _intentar_magia() -> void:
 	proyectil.global_position = global_position + centro_cuerpo + dir * 16.0
 
 
+# ---------- INVENTARIO ----------
+
+func _actualizar_inventario(delta: float) -> void:
+	if _enfriamiento_objeto > 0.0:
+		_enfriamiento_objeto -= delta
+	if _bebiendo > 0.0:
+		_bebiendo -= delta
+		if _bebiendo <= 0.0:
+			_terminar_trago()
+	# Cura y esencia del frasco: se suman en ~0.6 s (se ve subir la barra)
+	if _cura_pendiente > 0.0:
+		var paso: float = minf(_cura_pendiente, Inventario.CURA_FRASCO_VIDA / 0.6 * delta)
+		_cura_pendiente -= paso
+		_aplicar_cura(paso)
+	if _esencia_pendiente > 0.0:
+		var paso2: float = minf(_esencia_pendiente, Inventario.RECARGA_FRASCO_ESENCIA / 0.6 * delta)
+		_esencia_pendiente -= paso2
+		InGameData.recuperar_esencia(paso2)
+		InGameData.updateUI.emit()
+	if _alga_restante > 0.0:
+		_alga_restante -= delta
+		_aplicar_cura(3.0 * delta)
+
+	if dashing or atacando or _bebiendo > 0.0:
+		return
+	if Input.is_action_just_pressed("frasco_vida"):
+		_beber(false)
+	elif Input.is_action_just_pressed("frasco_esencia"):
+		_beber(true)
+	elif Input.is_action_just_pressed("usar_objeto"):
+		usar_objeto()
+	if Input.is_action_just_pressed("cambiar_objeto"):
+		Inventario.ciclar(1)
+		Sonidos.reproducir(&"ui_mover", -10.0, 0.0)
+
+
+func _aplicar_cura(cantidad: float) -> void:
+	_alga_acum += cantidad
+	var entero: int = int(_alga_acum)
+	if entero > 0:
+		_alga_acum -= entero
+		InGameData.cambiar_vida(entero)
+
+
+func _beber(esencia: bool) -> void:
+	if not Inventario.gastar_frasco(esencia):
+		Sonidos.reproducir(&"ui_mover", -12.0, 0.0) # vacio o barra llena: un "clic" sordo
+		return
+	_bebiendo = TIEMPO_BEBER
+	_beber_esencia = esencia
+	Sonidos.reproducir(&"beber", -4.0)
+
+
+func _terminar_trago() -> void:
+	if _beber_esencia:
+		_esencia_pendiente += Inventario.RECARGA_FRASCO_ESENCIA
+		Sonidos.reproducir(&"frasco_esencia", -3.0)
+	else:
+		_cura_pendiente += Inventario.CURA_FRASCO_VIDA
+		Sonidos.reproducir(&"frasco_vida", -3.0)
+	var efecto: EfectoFrasco = EfectoFrasco.crear(_beber_esencia)
+	efecto.position = centro_cuerpo
+	add_child(efecto)
+	if titere != null:
+		titere.destello_color(IconosObjetos.COLOR_ESENCIA if _beber_esencia else IconosObjetos.COLOR_VIDA)
+
+
+## Usa el objeto rapido seleccionado. Devuelve true si se uso.
+func usar_objeto() -> bool:
+	if _enfriamiento_objeto > 0.0:
+		return false
+	var id: String = Inventario.objeto_seleccionado()
+	if Inventario.cantidad(id) <= 0:
+		return false
+	match id:
+		"cuchillo_coral", "bomba_tinta":
+			var dir: Vector2 = _obtener_direccion_ataque()
+			var a: Arrojable = Arrojable.crear(id, dir)
+			get_parent().add_child(a)
+			a.global_position = global_position + centro_cuerpo + dir * 10.0
+			Sonidos.reproducir(&"lanzar", -5.0)
+			_enfriamiento_objeto = 0.35
+		"alga_curativa":
+			if InGameData.vida >= InGameData.vida_max and _alga_restante <= 0.0:
+				return false
+			_alga_restante = 10.0
+			Sonidos.reproducir(&"frasco_vida", -9.0, 0.05)
+			_enfriamiento_objeto = 0.5
+		"perla_aliento":
+			InGameData.bonus_regen = 15.0
+			InGameData.estamina = InGameData.ESTAMINA_MAXIMA
+			Sonidos.reproducir(&"frasco_esencia", -9.0, 0.05)
+			_enfriamiento_objeto = 0.5
+	Inventario.gastar_objeto(id)
+	return true
+
+
 # ---------- DANO RECIBIDO ----------
 
 func damage_jugador(_body: Node2D) -> void:
-	if not _can_damage_jugador:
+	if not _can_damage_jugador or (_body != null and _body.is_in_group("inofensivo")):
 		return
 	InGameData.cambiar_vida(-DANO_ENEMIGO)
 	InGameData.personaje_hurt.emit()

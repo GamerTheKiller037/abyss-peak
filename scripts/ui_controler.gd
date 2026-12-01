@@ -53,18 +53,15 @@ func _process(delta: float) -> void:
 	_actualizar_cooldown_dash(delta)
 
 
-func _actualizar_cooldown_dash(delta: float) -> void:
-	if dash_icon_timer == null or not InGameData.dash_unlock or InGameData.can_dash:
+func _actualizar_cooldown_dash(_delta: float) -> void:
+	# El enfriamiento lo lleva InGameData; aqui solo se dibuja el progreso del icono
+	if dash_icon_timer == null or not InGameData.dash_unlock:
 		return
-
-	dash_timer += delta
-	var progreso: float = clampf(dash_timer / InGameData.dash_cooldown, 0.0, 1.0)
-	dash_icon_timer.value = progreso * 100.0
-
-	if dash_timer >= InGameData.dash_cooldown:
-		dash_timer = 0.0
+	if InGameData.can_dash:
 		dash_icon_timer.value = 100.0
-		InGameData.can_dash = true
+		return
+	var restante: float = clampf(InGameData._dash_restante / maxf(InGameData.dash_cooldown, 0.01), 0.0, 1.0)
+	dash_icon_timer.value = (1.0 - restante) * 100.0
 
 
 # Se ejecuta al cambiar vida, forma o habilidades

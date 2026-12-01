@@ -11,6 +11,7 @@ func _configurar() -> void:
 	ancho = 88
 	alto = 72
 	semilla = 23
+	color_antorchas = Color(0.5, 0.8, 1.0)
 	estilo_fondo = "abismo"
 	con_burbujas = true
 	color_oscuridad = Color(0.15, 0.15, 0.25)

@@ -31,11 +31,22 @@ func _correr() -> void:
 	igd.estamina = 100.0
 	var g1: bool = igd.gastar_estamina(60.0)
 	var g2: bool = igd.gastar_estamina(60.0)
-	ok("T04-estamina-gasto", g1 and not g2 and is_equal_approx(igd.estamina, 40.0), "gasta 60 ok, segundo gasto de 60 rechazado, queda %.1f" % igd.estamina)
-	await esperar(30)
-	var e_tras: float = igd.estamina
-	await esperar(90)
-	ok("T04-estamina-regen", igd.estamina > e_tras, "regenera tras 0.8 s: %.1f -> %.1f" % [e_tras, igd.estamina])
+	var g3: bool = igd.gastar_estamina(10.0)
+	ok("T04-estamina-gasto", g1 and g2 and not g3 and is_equal_approx(igd.estamina, 0.0), "estilo Dark Souls: con 40 se puede gastar 60 (queda 0) y con 0 se rechaza")
+	# Recuperacion: normal vs agotada (agotada un poco mas lenta)
+	igd.estamina = 50.0
+	igd.gastar_estamina(10.0)
+	await get_tree().create_timer(1.0).timeout
+	var normal: float = igd.estamina - 40.0
+	igd.estamina = 10.0
+	igd.gastar_estamina(10.0)
+	await get_tree().create_timer(1.0).timeout
+	var agotada: float = igd.estamina
+	ok("T04-estamina-regen", normal > 30.0 and agotada > 20.0 and agotada < normal, "en 1 s recupera %.1f (normal) y %.1f (tras agotarla)" % [normal, agotada])
+	igd.aplicar_forma(1, FormaStats.crear(1), 0.0)
+	igd.iniciar_cooldown_dash()
+	await get_tree().create_timer(0.7).timeout
+	ok("T04-dash-cooldown", igd.can_dash, "dash listo de nuevo en %.2f s" % igd.dash_cooldown)
 	igd.cambiar_vida(-500)
 	ok("T04-vida-clamp", igd.vida == 0, "cambiar_vida(-500) se recorta a 0")
 	igd.reiniciar_partida()
@@ -120,6 +131,8 @@ func _correr() -> void:
 
 	await _pruebas_beta()
 	await _pruebas_pulido()
+	await _pruebas_tramos()
+	await _pruebas_inventario()
 	print("=== RESUMEN: %d pruebas, %d fallos ===" % [resultados.size(), fallos])
 	get_tree().quit(0)
 
@@ -160,9 +173,18 @@ func _pruebas_beta() -> void:
 	for n in son.NOMBRES:
 		if son._efectos.get(n, null) == null: faltan.append(n)
 	ok("T11-sonidos", faltan.is_empty(), "%d efectos generados, faltan %s" % [son.NOMBRES.size(), str(faltan)])
-	var t0: int = Time.get_ticks_msec()
-	son.musica_zona(1)
-	ok("T11-musica", son._musica.stream != null, "musica ambiental generada en %d ms" % (Time.get_ticks_msec() - t0))
+	var tiempos: Array[int] = []
+	var distintas: bool = true
+	var menu_w: AudioStreamWAV = son.generar_musica_ya(-1)
+	var firmas: Array = [menu_w.data.slice(20000, 20064)]
+	for z in 4:
+		var t0: int = Time.get_ticks_msec()
+		var w: AudioStreamWAV = son.generar_musica_ya(z)
+		tiempos.append(Time.get_ticks_msec() - t0)
+		var firma: PackedByteArray = w.data.slice(20000, 20064)
+		if firmas.has(firma): distintas = false
+		firmas.append(firma)
+	ok("T11-musica", distintas, "menu y 4 niveles con musica distinta; generacion por nivel (en segundo plano) %s ms" % str(tiempos))
 	son.detener_musica()
 
 	# T12 minijefes por zona, altares y descanso
@@ -217,6 +239,8 @@ func _pruebas_beta() -> void:
 	for k in 6:
 		pasos.append(Vector2((55 if k % 2 == 0 else 53), 52 - k * 2))
 	pasos.append(Vector2(50, 40))
+	for k in pasos.size():
+		pasos[k].x += n1.desplazamiento_x   # el diseno original se movio a la derecha (niveles x3)
 	var logrados: int = 0
 	var pj: PersonajeWorm = n1.jugador
 	for k in range(pasos.size() - 1):
@@ -324,6 +348,80 @@ func _pruebas_pulido() -> void:
 	await esperar(10)
 
 
+## T19: los niveles miden el triple y se puede ir (y volver) del inicio nuevo a la camara original.
+func _pruebas_tramos() -> void:
+	for i in NivelBase.RUTAS_NIVELES.size():
+		var nivel: NivelBase = (load(NivelBase.RUTAS_NIVELES[i]) as PackedScene).instantiate() as NivelBase
+		nivel.set_process(false)
+		get_tree().root.add_child(nivel)
+		await esperar(2)
+		var m: MapaNivel = nivel.mapa
+		var ancho_orig: int = m.ancho - nivel.desplazamiento_x
+		var inicio: Vector2i = Vector2i(-1, -1)
+		for e in m.entidades:
+			if String(e["t"]) == "jugador":
+				inicio = Vector2i(int(e["x"]), int(e["y"]))
+		var meta_x: int = nivel.desplazamiento_x + 2
+		var ida: bool = _alcanzable(m, inicio, func(c: Vector2i) -> bool: return c.x >= meta_x)
+		# vuelta: desde la entrada del diseno original hasta el inicio nuevo
+		var entrada: Vector2i = _primera_pisable(m, meta_x + 3)
+		var vuelta: bool = entrada.x >= 0 and _alcanzable(m, entrada, func(c: Vector2i) -> bool: return c.x <= inicio.x + 1)
+		var enemigos_tramo: int = 0
+		for e in m.entidades:
+			if String(e["t"]) == "enemigo" and int(e["x"]) < nivel.desplazamiento_x: enemigos_tramo += 1
+		ok("T19-largo-" + nivel.nombre_nivel, m.ancho == ancho_orig * 3 and ida and vuelta and enemigos_tramo > 0,
+			"ancho %d -> %d celdas, se llega a la parte original=%s, se puede volver=%s, enemigos en tramos nuevos=%d" % [ancho_orig, m.ancho, ida, vuelta, enemigos_tramo])
+		nivel.queue_free()
+		await esperar(3)
+
+
+func _pisable(m: MapaNivel, c: Vector2i) -> bool:
+	return not m.solidos.has(c) and not m.solidos.has(c + Vector2i(0, -1)) and m.solidos.has(c + Vector2i(0, 1))
+
+
+func _primera_pisable(m: MapaNivel, x: int) -> Vector2i:
+	for y in range(m.alto - 2, 0, -1):
+		var c: Vector2i = Vector2i(x, y)
+		if _pisable(m, c):
+			return c
+	return Vector2i(-1, -1)
+
+
+## Busqueda en anchura sobre celdas "de pie" con saltos de hasta 2 bloques hacia arriba y 3 de lado
+## (Cascaron 1). Las plataformas delgadas se atraviesan desde abajo.
+func _alcanzable(m: MapaNivel, desde: Vector2i, meta: Callable) -> bool:
+	var vistos: Dictionary = {desde: true}
+	var cola: Array[Vector2i] = [desde]
+	var mas_lejos: Vector2i = desde
+	while not cola.is_empty():
+		var c: Vector2i = cola.pop_front()
+		if c.x > mas_lejos.x: mas_lejos = c
+		if meta.call(c):
+			return true
+		for dxx in range(-3, 4):
+			for dyy in range(-2, 12):
+				var d: Vector2i = c + Vector2i(dxx, dyy)
+				if vistos.has(d) or d.x < 0 or d.x >= m.ancho or not _pisable(m, d):
+					continue
+				# camino libre aproximado: la columna de destino y la de origen sin roca maciza entre medias
+				var libre: bool = true
+				var y_top: int = mini(c.y, d.y) - 1
+				for yy in range(y_top, c.y + 1):
+					var cc: Vector2i = Vector2i(c.x, yy)
+					if m.solidos.has(cc) and int(m.solidos[cc]) != GeneradorTiles.T.PLATAFORMA:
+						libre = false
+				for yy in range(y_top, d.y + 1):
+					var cd: Vector2i = Vector2i(d.x, yy)
+					if m.solidos.has(cd) and int(m.solidos[cd]) != GeneradorTiles.T.PLATAFORMA:
+						libre = false
+				if not libre:
+					continue
+				vistos[d] = true
+				cola.append(d)
+	print("INFO | busqueda desde %s llego como maximo a %s (%d celdas visitadas)" % [desde, mas_lejos, vistos.size()])
+	return false
+
+
 func _rect_poligonos(n: Node) -> Rect2:
 	var r: Rect2 = Rect2()
 	var primero: bool = true
@@ -342,3 +440,90 @@ func _rect_poligonos(n: Node) -> Rect2:
 			r = sub if primero else r.merge(sub)
 			primero = false
 	return r
+
+
+## T20-T22: frascos, objetos, fragmentos de luz y remanente.
+func _pruebas_inventario() -> void:
+	var igd: Node = get_node("/root/InGameData")
+	var inv: Node = get_node("/root/Inventario")
+	inv.reiniciar()
+	igd.reiniciar_partida()
+	var nivel: NivelBase = (load(NivelBase.RUTAS_NIVELES[0]) as PackedScene).instantiate() as NivelBase
+	get_tree().root.add_child(nivel)
+	await esperar(5)
+	for en in get_tree().get_nodes_in_group("enemigos"):
+		en.process_mode = Node.PROCESS_MODE_DISABLED
+	var pj: PersonajeWorm = nivel.jugador
+	pj._aplicar_forma(1, 0.0)
+	# T20 frascos: maximos 5 / 2 y no se recogen de mas
+	var agregados_v: int = 0
+	for k in 8:
+		if inv.agregar_frasco(false): agregados_v += 1
+	var agregados_e: int = 0
+	for k in 4:
+		if inv.agregar_frasco(true): agregados_e += 1
+	ok("T20-frascos-max", inv.frascos_vida == 5 and inv.frascos_esencia == 2, "tras intentar sumar 8 y 4: vida %d/5, esencia %d/2" % [inv.frascos_vida, inv.frascos_esencia])
+	igd.vida = 40
+	igd.updateUI.emit()
+	pj._beber(false)
+	var no_ataca: bool = pj._bebiendo > 0.0
+	await get_tree().create_timer(1.3).timeout
+	ok("T20-beber-vida", igd.vida == mini(40 + inv.CURA_FRASCO_VIDA, igd.vida_max) and inv.frascos_vida == 4 and no_ataca,
+		"vida 40 -> %d (cura %d), quedan %d frascos" % [igd.vida, inv.CURA_FRASCO_VIDA, inv.frascos_vida])
+	igd.vida = igd.vida_max
+	var antes: int = inv.frascos_vida
+	pj._beber(false)
+	ok("T20-no-desperdicia", inv.frascos_vida == antes, "con la vida llena no se gasta el frasco")
+	igd.esencia = 0.0
+	pj._bebiendo = 0.0
+	pj._beber(true)
+	await get_tree().create_timer(1.3).timeout
+	ok("T20-beber-esencia", is_equal_approx(igd.esencia, inv.RECARGA_FRASCO_ESENCIA) and inv.frascos_esencia == 1, "esencia 0 -> %.0f, quedan %d" % [igd.esencia, inv.frascos_esencia])
+	# T21 objetos rapidos
+	inv.objetos = {}
+	inv.agregar_objeto("bomba_tinta", 2)
+	inv.agregar_objeto("perla_aliento")
+	inv.seleccion = inv.ORDEN_OBJETOS.find("bomba_tinta")
+	var usado: bool = pj.usar_objeto()
+	await esperar(2)
+	var bombas: int = 0
+	for h in nivel.get_children():
+		if h is Arrojable: bombas += 1
+	inv.ciclar(1)
+	var sel: String = inv.objeto_seleccionado()
+	pj._enfriamiento_objeto = 0.0
+	igd.estamina = 10.0
+	pj.usar_objeto()
+	ok("T21-objetos", usado and bombas == 1 and inv.cantidad("bomba_tinta") == 1 and sel == "perla_aliento" and igd.bonus_regen > 0.0 and is_equal_approx(igd.estamina, 100.0),
+		"bomba lanzada=%s (quedan %d), Tab -> %s, perla: estamina llena y regeneracion rapida %.0f s" % [usado, inv.cantidad("bomba_tinta"), sel, igd.bonus_regen])
+	# T22 fragmentos: los orbes se atraen y suman
+	inv.fragmentos = 0
+	OrbeLuz.regar(nivel, pj.global_position + Vector2(10, 10), 60)
+	await get_tree().create_timer(2.0).timeout
+	ok("T22-fragmentos", inv.fragmentos == 60, "60 fragmentos regados cerca -> recogidos %d" % inv.fragmentos)
+	# Al morir quedan en un remanente; al golpearlo se recuperan
+	inv.dejar_remanente(nivel.indice_nivel, pj.global_position + Vector2(40, 0))
+	var perdidos: bool = inv.fragmentos == 0 and int(inv.remanente.get("cantidad", 0)) == 60
+	nivel._crear_remanente()
+	await esperar(3)
+	var rem: RemanenteLuz = null
+	for h in nivel.get_children():
+		if h is RemanenteLuz: rem = h
+	var golpes: int = rem.golpes if rem != null else -1
+	if rem != null:
+		rem.recibir_dano(10)
+	await esperar(5)
+	ok("T22-remanente", perdidos and golpes == 1 and inv.fragmentos == 60 and inv.remanente.is_empty(),
+		"al morir se pierden (remanente con 60), orbe pequeno de %d golpe(s), al golpearlo vuelven: %d" % [golpes, inv.fragmentos])
+	var r2: RemanenteLuz = RemanenteLuz.new()
+	r2.configurar(2000)
+	var r3: RemanenteLuz = RemanenteLuz.new()
+	r3.configurar(500)
+	ok("T22-tamanos", r2.golpes == 3 and r3.golpes == 2 and r2.vel_huida > r3.vel_huida, "500 -> %d golpes, 2000 -> %d golpes y huye mas rapido" % [r3.golpes, r2.golpes])
+	r2.free()
+	r3.free()
+	ok("T22-hud", nivel.get_children().any(func(h: Node) -> bool: return h is HudInventario), "HUD de inventario presente")
+	nivel.queue_free()
+	inv.reiniciar()
+	igd.reiniciar_partida()
+	await esperar(10)

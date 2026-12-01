@@ -21,6 +21,7 @@ InGameData="*uid://cgxkemx83y6ye"
 Ajustes="*res://scripts/ajustes.gd"
 SaveGame="*res://scripts/save_game.gd"
 Sonidos="*res://scripts/sonidos.gd"
+Inventario="*res://scripts/inventario.gd"
 
 [display]
 

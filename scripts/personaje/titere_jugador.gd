@@ -30,6 +30,8 @@ var _tajo: Polygon2D
 var _estela: CPUParticles2D
 var _t: float = 0.0
 var _destello: float = 0.0
+var _brillo_t: float = 0.0
+var _brillo_color: Color = Color.WHITE
 var _tajo_t: float = 0.0
 var _dir_ataque: Vector2 = Vector2.RIGHT
 var _estaba_atacando: bool = false
@@ -298,8 +300,18 @@ func _process(delta: float) -> void:
 		_destello -= delta
 		var on: bool = fmod(_destello, 0.1) > 0.05
 		modulate = Color(3, 3, 3, 1) if on else Color(1, 1, 1, 1)
+	elif _brillo_t > 0.0:
+		# Brillo suave al beber un frasco (sube y baja, sin parpadeo)
+		_brillo_t -= delta
+		var k: float = sin(clampf(_brillo_t / 0.7, 0.0, 1.0) * PI)
+		modulate = Color.WHITE.lerp(_brillo_color * 2.2, k * 0.6)
 	elif not jugador._muerto:
 		modulate = Color.WHITE
+
+
+func destello_color(c: Color) -> void:
+	_brillo_color = c
+	_brillo_t = 0.7
 
 
 ## Visual estatico de un cascaron (para los objetos que se recogen del suelo).

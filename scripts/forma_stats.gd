@@ -18,7 +18,7 @@ var puede_magia: bool = false
 var tiene_luz: bool = false
 var dash_speed: float = 300.0
 var dash_time: float = 0.10
-var dash_cooldown: float = 8.0
+var dash_cooldown: float = 0.75 # enfriamiento corto, al estilo Hollow Knight (antes 8 s)
 var dano_ataque: int = 0
 var dano_magia: int = 0
 
@@ -39,7 +39,7 @@ static func crear(forma: Forma) -> FormaStats:
 			s.tiene_luz = true
 			s.dash_speed = 450.0
 			s.dash_time = 0.15
-			s.dash_cooldown = 5.0
+			s.dash_cooldown = 0.6 # antes 5 s
 			s.dano_ataque = 10
 			s.dano_magia = 25
 		Forma.CASCARON_2:
@@ -55,7 +55,7 @@ static func crear(forma: Forma) -> FormaStats:
 			s.tiene_luz = false
 			s.dash_speed = 450.0
 			s.dash_time = 0.15
-			s.dash_cooldown = 5.0
+			s.dash_cooldown = 0.6 # antes 5 s
 			s.dano_ataque = 14
 			s.dano_magia = 32
 		Forma.CASCARON_3:
@@ -71,7 +71,7 @@ static func crear(forma: Forma) -> FormaStats:
 			s.tiene_luz = true
 			s.dash_speed = 450.0
 			s.dash_time = 0.15
-			s.dash_cooldown = 5.0
+			s.dash_cooldown = 0.6 # antes 5 s
 			s.dano_ataque = 18
 			s.dano_magia = 40
 	return s

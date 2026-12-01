@@ -134,6 +134,11 @@ func consumible(x: int, y: int, esencia: bool) -> void:
 	_ent("consumible", x, y, {"esencia": esencia})
 
 
+## Objeto rapido tirado en el suelo (va al inventario): cuchillo_coral, bomba_tinta, alga_curativa, perla_aliento.
+func objeto(x: int, y: int, id: String) -> void:
+	_ent("objeto", x, y, {"id": id})
+
+
 func enemigo(x: int, y: int, id: String) -> void:
 	_ent("enemigo", x, y, {"id": id})
 

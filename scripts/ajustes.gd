@@ -38,12 +38,29 @@ func _crear_buses() -> void:
 			AudioServer.set_bus_send(i, &"Master")
 
 
+## Acciones creadas por codigo (no hace falta tocar Proyecto > Configuracion > Mapa de entrada).
+const ACCIONES_EXTRA: Dictionary = {
+	"pausa": [KEY_ESCAPE],
+	"frasco_vida": [KEY_Q],
+	"frasco_esencia": [KEY_R],
+	"usar_objeto": [KEY_F],
+	"cambiar_objeto": [KEY_TAB],
+}
+
+
 func _crear_acciones() -> void:
-	if not InputMap.has_action("pausa"):
-		InputMap.add_action("pausa")
-		var tecla: InputEventKey = InputEventKey.new()
-		tecla.physical_keycode = KEY_ESCAPE
-		InputMap.action_add_event("pausa", tecla)
+	for accion in ACCIONES_EXTRA.keys():
+		if InputMap.has_action(accion):
+			continue
+		InputMap.add_action(accion)
+		for k in ACCIONES_EXTRA[accion]:
+			var tecla: InputEventKey = InputEventKey.new()
+			tecla.physical_keycode = k
+			InputMap.action_add_event(accion, tecla)
+	# La rueda del raton tambien cambia de objeto
+	var rueda: InputEventMouseButton = InputEventMouseButton.new()
+	rueda.button_index = MOUSE_BUTTON_WHEEL_DOWN
+	InputMap.action_add_event("cambiar_objeto", rueda)
 
 
 func cargar() -> void:

@@ -7,8 +7,14 @@ signal personaje_hurt
 signal forma_cambiada(forma: FormaStats.Forma)
 
 const ESTAMINA_MAXIMA: float = 100.0
-const REGEN_ESTAMINA: float = 20.0       # puntos por segundo
-const DELAY_REGEN_ESTAMINA: float = 0.8  # segundos sin gastar antes de regenerar
+# Estamina estilo Dark Souls: se recupera rapido tras una pausa corta. Mientras quede algo
+# (> 0) se puede actuar aunque no alcance; la accion deja la barra en 0. Si se vacia del todo,
+# la recuperacion arranca un poquito mas tarde y un poco mas lenta (casi imperceptible).
+const REGEN_ESTAMINA: float = 65.0           # puntos por segundo (antes 20)
+const REGEN_ESTAMINA_AGOTADA: float = 60.0   # si se vacio del todo
+const DELAY_REGEN_ESTAMINA: float = 0.45     # segundos sin gastar antes de regenerar (antes 0.8)
+const DELAY_REGEN_AGOTADA: float = 0.55
+const MULT_REGEN_BONUS: float = 1.6          # efecto de la Perla de aliento
 
 # Estas tres banderas ahora las decide la FORMA actual (ver aplicar_forma).
 # Se conservan con el mismo nombre para que el HUD y tus otros scripts sigan funcionando.
@@ -38,6 +44,9 @@ var esencia: float = 0.0
 var estamina: float = ESTAMINA_MAXIMA
 
 var _delay_regen: float = 0.0
+var _agotada: bool = false
+var _dash_restante: float = 0.0
+var bonus_regen: float = 0.0 # segundos restantes del efecto de la Perla de aliento
 
 
 func _ready() -> void:
@@ -46,10 +55,22 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	# Estamina: se regenera sola cuando pasa un momento sin gastarla
+	if bonus_regen > 0.0:
+		bonus_regen -= delta
 	if _delay_regen > 0.0:
 		_delay_regen -= delta
 	elif estamina < ESTAMINA_MAXIMA:
-		estamina = minf(ESTAMINA_MAXIMA, estamina + REGEN_ESTAMINA * delta)
+		var regen: float = REGEN_ESTAMINA_AGOTADA if _agotada else REGEN_ESTAMINA
+		if bonus_regen > 0.0:
+			regen *= MULT_REGEN_BONUS
+		estamina = minf(ESTAMINA_MAXIMA, estamina + regen * delta)
+		if estamina >= ESTAMINA_MAXIMA * 0.25:
+			_agotada = false
+	# Enfriamiento del dash (antes dependia del HUD). Corto, como en Hollow Knight.
+	if not can_dash:
+		_dash_restante -= delta
+		if _dash_restante <= 0.0:
+			can_dash = true
 
 
 # Llamala antes de recargar la escena cuando el jugador muere / empieza partida nueva
@@ -95,19 +116,34 @@ func cambiar_vida(cantidad: int) -> void:
 
 # ---------- ESTAMINA ----------
 
-# Gasto puntual (ataque, dash). Devuelve false si no alcanza.
+# Gasto puntual (ataque, dash). Como en Dark Souls: basta con tener algo de estamina (> 0);
+# si no alcanza, la accion se hace igual y la barra queda en 0. Devuelve false si esta vacia.
 func gastar_estamina(cantidad: float) -> bool:
-	if estamina < cantidad:
+	if estamina <= 0.0:
 		return false
 	estamina -= cantidad
-	_delay_regen = DELAY_REGEN_ESTAMINA
+	if estamina <= 0.0:
+		estamina = 0.0
+		_agotada = true
+		_delay_regen = DELAY_REGEN_AGOTADA
+	else:
+		_delay_regen = DELAY_REGEN_ESTAMINA
 	return true
+
+
+func iniciar_cooldown_dash() -> void:
+	can_dash = false
+	_dash_restante = dash_cooldown
 
 
 # Gasto continuo (trepar). Devuelve false cuando se agota.
 func drenar_estamina(cantidad: float) -> bool:
 	estamina = maxf(0.0, estamina - cantidad)
-	_delay_regen = DELAY_REGEN_ESTAMINA
+	if estamina <= 0.0:
+		_agotada = true
+		_delay_regen = DELAY_REGEN_AGOTADA
+	else:
+		_delay_regen = DELAY_REGEN_ESTAMINA
 	return estamina > 0.0
 
 
