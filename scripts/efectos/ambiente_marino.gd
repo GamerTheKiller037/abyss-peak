@@ -54,7 +54,7 @@ func _ready() -> void:
 		"superficie":
 			n_rayos = 5
 			a_rayos = 0.08
-			n_niebla = 2
+			n_niebla = 0
 			n_peces = 3
 	_crear_plancton(n_plancton)
 	for i in n_rayos:

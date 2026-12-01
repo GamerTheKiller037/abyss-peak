@@ -318,7 +318,8 @@ func _crear_fondo_lejano() -> void:
 					if n > 0.05:
 						capa.set_cell(c, 0, Vector2i(T.FONDO_PIEDRA, 0))
 				"superficie":
-					if n > 0.15 and y > int(alto * 0.4):
+					# solo roca lejana muy abajo: arriba se ve el mar y el cielo del horizonte
+					if n > 0.3 and y > int(alto * 0.85):
 						capa.set_cell(c, 0, Vector2i(T.FONDO_PIEDRA, 0))
 	match estilo_fondo:
 		"ruinas":
@@ -335,9 +336,6 @@ func _crear_fondo_lejano() -> void:
 				for k in range(h):
 					capa.set_cell(Vector2i(x, y1 - k), 0, Vector2i(T.ALGA_LARGA, 0))
 		"superficie":
-			for x in range(x0, x1, 11):
-				for y in range(y0, y1):
-					capa.set_cell(Vector2i(x, y), 0, Vector2i(T.RAYO_LUZ, 0))
 			_crear_horizonte()
 
 
@@ -407,6 +405,11 @@ func _crear_horizonte() -> void:
 	g.set_color(1, Color(1, 1, 0.9, 0.0))
 	destellos.color_ramp = g
 	p.add_child(destellos)
+	# El horizonte no recibe las luces del nivel (si no, las antorchas dibujan circulos sobre el mar)
+	var sin_luz: CanvasItemMaterial = CanvasItemMaterial.new()
+	sin_luz.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
+	for h in p.get_children():
+		(h as CanvasItem).material = sin_luz
 
 
 # ---------- Entidades ----------
