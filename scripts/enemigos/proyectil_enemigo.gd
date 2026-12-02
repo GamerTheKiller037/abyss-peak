@@ -53,4 +53,6 @@ func _on_body_entered(body: Node2D) -> void:
 	var jugador: PersonajeWorm = body as PersonajeWorm
 	if jugador != null:
 		EnemigoMarino.danar_jugador(jugador, dano)
+		if jugador.dashing:
+			return   # el dash lo atraviesa: el proyectil sigue de largo
 	queue_free()

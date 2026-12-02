@@ -39,7 +39,8 @@ const DANO_ENEMIGO: int = 10
 const DISTANCIA_ATAQUE: float = 25.0   # mas alcance (antes 20)
 const DURACION_ATAQUE: float = 0.15
 const COOLDOWN_ATAQUE: float = 0.25
-const COOLDOWN_DANO: float = 0.5
+## Frames de invulnerabilidad tras recibir un golpe (el personaje parpadea mientras duran).
+const COOLDOWN_DANO: float = 1.0
 
 # Tiempos de movimiento
 const TIEMPO_SALTO_PARED: float = 0.1
@@ -762,8 +763,18 @@ func usar_objeto() -> bool:
 
 # ---------- DANO RECIBIDO ----------
 
+## true mientras no puede recibir dano: frames de invulnerabilidad tras un golpe o durante el dash.
+func es_invulnerable() -> bool:
+	return not _can_damage_jugador or dashing
+
+
 func damage_jugador(_body: Node2D) -> void:
-	if not _can_damage_jugador or (_body != null and _body.is_in_group("inofensivo")):
+	if _body != null and _body.is_in_group("inofensivo"):
+		return
+	if dashing:
+		_esquiva()
+		return
+	if not _can_damage_jugador:
 		return
 	InGameData.cambiar_vida(-DANO_ENEMIGO)
 	InGameData.personaje_hurt.emit()
@@ -789,5 +800,19 @@ func damage_jugador(_body: Node2D) -> void:
 
 func cooldown_damage() -> void:
 	_can_damage_jugador = false
+	# El titere parpadea durante todo el tiempo de invulnerabilidad (TitereJugador._destello)
 	await get_tree().create_timer(COOLDOWN_DANO).timeout
 	_can_damage_jugador = true
+
+
+## Un golpe que llega durante el dash no hace dano: se marca con un destello cian ("esquiva").
+var _ultima_esquiva: float = -10.0
+func _esquiva() -> void:
+	var ahora: float = Time.get_ticks_msec() / 1000.0
+	if ahora - _ultima_esquiva < 0.3:
+		return
+	_ultima_esquiva = ahora
+	Sonidos.reproducir(&"ui_mover", -8.0, 0.0)
+	Juice.anillo(get_parent(), global_position + centro_cuerpo, Color(0.6, 1.0, 1.0, 0.95), 18.0, 0.25)
+	Juice.chispas(get_parent(), global_position + centro_cuerpo, Vector2(-direccion, -0.3), Color(0.6, 1.0, 1.0))
+	Juice.fantasma(get_parent(), titere, Color(0.8, 1.0, 1.0))

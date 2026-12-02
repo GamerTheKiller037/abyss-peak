@@ -330,7 +330,11 @@ func _disparar(dir: Vector2, velocidad: float = 110.0) -> void:
 ## Daño al jugador usando SU propio sistema (cooldown de golpe, muerte, personaje_hurt).
 ## El personaje resta 10 por golpe; si el ataque es mas fuerte, se resta la diferencia aparte.
 static func danar_jugador(j: PersonajeWorm, cantidad: int) -> void:
-	if j == null or not is_instance_valid(j) or j._muerto or not j._can_damage_jugador:
+	if j == null or not is_instance_valid(j) or j._muerto:
+		return
+	if j.es_invulnerable():
+		if j.dashing:
+			j._esquiva()   # el dash atraviesa el ataque sin dano
 		return
 	var extra: int = maxi(0, cantidad - PersonajeWorm.DANO_ENEMIGO)
 	if extra > 0:

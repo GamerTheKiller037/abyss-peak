@@ -60,7 +60,7 @@ func _ready() -> void:
 	_estela.color = Color(0.45, 0.3, 0.75, 0.6)
 	add_child(_estela)
 	if InGameData.has_signal("personaje_hurt"):
-		InGameData.personaje_hurt.connect(func() -> void: _destello = 0.35)
+		InGameData.personaje_hurt.connect(func() -> void: _destello = PersonajeWorm.COOLDOWN_DANO)
 	construir(int(InGameData.forma_actual))
 
 
@@ -298,10 +298,16 @@ func _process(delta: float) -> void:
 	_estela.direction = Vector2(-mirada, 0)
 
 	# Dano: destello blanco
+	# Dano: destello rojo-blanco y luego parpadeo translucido mientras duran los frames de invulnerabilidad
 	if _destello > 0.0:
 		_destello -= delta
-		var on: bool = fmod(_destello, 0.1) > 0.05
-		modulate = Color(3, 3, 3, 1) if on else Color(1, 1, 1, 1)
+		if _destello > PersonajeWorm.COOLDOWN_DANO - 0.12:
+			modulate = Color(3.0, 1.6, 1.6, 1.0)
+		else:
+			var on: bool = fmod(_destello, 0.14) > 0.07
+			modulate = Color(2.2, 2.2, 2.4, 0.4) if on else Color(1, 1, 1, 0.95)
+	elif jugador.dashing:
+		modulate = Color(1.35, 1.7, 1.9, 0.85)   # brillo cian: invulnerable durante el dash
 	elif _brillo_t > 0.0:
 		# Brillo suave al beber un frasco (sube y baja, sin parpadeo)
 		_brillo_t -= delta

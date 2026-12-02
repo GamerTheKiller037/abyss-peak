@@ -94,9 +94,9 @@ func _correr() -> void:
 	pj.damage_jugador(null)
 	var v_tras: int = igd.vida
 	pj.damage_jugador(null)
-	ok("T07-cooldown-dano", v_tras == 60 and igd.vida == 60, "golpe resta 10 y hay 0.5 s de invulnerabilidad (vida %d)" % igd.vida)
+	ok("T07-cooldown-dano", v_tras == 60 and igd.vida == 60, "golpe resta 10 y hay %.1f s de invulnerabilidad (vida %d)" % [PersonajeWorm.COOLDOWN_DANO, igd.vida])
 	igd.vida = 5
-	await esperar(40)
+	await get_tree().create_timer(PersonajeWorm.COOLDOWN_DANO + 0.15).timeout
 	pj.damage_jugador(null)
 	ok("T07-muerte", murio[0] and pj._muerto, "con vida 5 el golpe emite personaje_muerto")
 	pj.queue_free()
@@ -146,6 +146,7 @@ func _correr() -> void:
 	await _pruebas_lore()
 	await _pruebas_detalles()
 	await _pruebas_r7()
+	await _pruebas_r8()
 	print("=== RESUMEN: %d pruebas, %d fallos ===" % [resultados.size(), fallos])
 	get_tree().quit(0)
 
@@ -943,4 +944,46 @@ func _pruebas_r7() -> void:
 	var esperado: float = (ancla.get_global_transform_with_canvas() * Vector2(0, -25)).x
 	ok("T43-texto-centrado", absf(centro - esperado) <= 1.5, "centro del texto %.1f vs objeto %.1f" % [centro, esperado])
 	mundo.queue_free()
+	await esperar(5)
+
+
+## Ronda 8: frames de invulnerabilidad mas largos y dash invulnerable.
+func _pruebas_r8() -> void:
+	var igd: Node = get_node("/root/InGameData")
+	igd.reiniciar_partida()
+	var mundo: Node2D = Node2D.new()
+	get_tree().root.add_child(mundo)
+	var pj: PersonajeWorm = (load("res://escenas/personajes/personaje_worm/personaje.tscn") as PackedScene).instantiate() as PersonajeWorm
+	mundo.add_child(pj)
+	pj.global_position = Vector2(100, 100)
+	await esperar(3)
+	var v0: int = igd.vida
+	EnemigoMarino.danar_jugador(pj, 10)
+	var v1: int = igd.vida
+	await get_tree().create_timer(0.6).timeout
+	EnemigoMarino.danar_jugador(pj, 10)
+	var v2: int = igd.vida
+	var parpadea: bool = pj.titere.modulate.a < 1.0 or pj.titere.modulate.r > 1.05
+	await get_tree().create_timer(0.6).timeout
+	EnemigoMarino.danar_jugador(pj, 10)
+	var v3: int = igd.vida
+	ok("T44-frames-invulnerabilidad", v1 == v0 - 10 and v2 == v1 and v3 == v1 - 10 and parpadea,
+		"vida %d -> golpe %d -> a los 0.6 s sigue %d (parpadea=%s) -> a los 1.2 s %d" % [v0, v1, v2, parpadea, v3])
+	await get_tree().create_timer(1.1).timeout
+	var antes: int = igd.vida
+	pj.dashing = true
+	EnemigoMarino.danar_jugador(pj, 25)
+	pj.damage_jugador(null)
+	var b: ProyectilEnemigo = ProyectilEnemigo.new()
+	b.direccion = Vector2.LEFT
+	b.dano = 15
+	mundo.add_child(b)
+	b._on_body_entered(pj)
+	await esperar(2)
+	var sigue: bool = is_instance_valid(b) and not b.is_queued_for_deletion()
+	pj.dashing = false
+	ok("T45-dash-invulnerable", igd.vida == antes and sigue,
+		"durante el dash: vida %d -> %d (golpe, contacto y proyectil); el proyectil lo atraviesa=%s" % [antes, igd.vida, sigue])
+	mundo.queue_free()
+	igd.reiniciar_partida()
 	await esperar(5)

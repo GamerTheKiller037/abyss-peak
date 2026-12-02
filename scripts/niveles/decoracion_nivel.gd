@@ -41,7 +41,7 @@ static func crear(padre: Node, m: MapaNivel, estilo: String, paleta: Dictionary,
 		var tipo: String = ""
 		var pie: Vector2 = Vector2.ZERO
 		if not m.solidos.has(arriba) and not m.solidos.has(arriba + Vector2i(0, -1)) and not m.frente.has(arriba) \
-				and rng.randf() < 0.38:
+				and rng.randf() < 0.45:
 			tipo = _tipo_suelo(estilo, rng)
 			pie = Vector2(cel.x * TAM + rng.randf_range(2.0, 14.0), cel.y * TAM)
 		elif not m.solidos.has(abajo) and not m.solidos.has(abajo + Vector2i(0, 1)) and not m.frente.has(abajo) \
@@ -142,6 +142,42 @@ func _crear_motas() -> void:
 	r.set_color(1, Color(c, 0.0))
 	m.color_ramp = r
 	add_child(m)
+	_crear_respiraderos()
+
+
+## Columnas de burbujas que suben desde algunos adornos del suelo (respiraderos del lecho marino).
+## Una sola emisora por trozo; el culling del nivel la apaga fuera de pantalla.
+func _crear_respiraderos() -> void:
+	var puntos: PackedVector2Array = PackedVector2Array()
+	for p in _piezas:
+		if String(p[0]) in ["percebes", "gusanos_tubo", "concha", "escombros", "costilla", "ancla", "coral_grande", "anemona"] \
+				and int(p[3]) % 3 == 0:
+			puntos.append(p[1] + Vector2(0, -2))
+	if puntos.is_empty():
+		return
+	var b: CPUParticles2D = CPUParticles2D.new()
+	b.emission_shape = CPUParticles2D.EMISSION_SHAPE_POINTS
+	b.emission_points = puntos
+	b.amount = clampi(puntos.size() * 4, 4, 16)
+	b.lifetime = 2.6
+	b.preprocess = 2.6
+	b.direction = Vector2(0, -1)
+	b.spread = 6.0
+	b.initial_velocity_min = 10.0
+	b.initial_velocity_max = 18.0
+	b.gravity = Vector2(0, -6)
+	b.tangential_accel_min = -6.0
+	b.tangential_accel_max = 6.0
+	b.scale_amount_min = 0.7
+	b.scale_amount_max = 1.5
+	var c: Color = Color(0.8, 0.97, 1.0)
+	var g: Gradient = Gradient.new()
+	g.set_color(0, Color(c, 0.0))
+	g.add_point(0.15, Color(c, 0.7))
+	g.add_point(0.8, Color(c, 0.45))
+	g.set_color(1, Color(c, 0.0))
+	b.color_ramp = g
+	add_child(b)
 
 
 func _col(clave: String, defecto: Color) -> Color:
