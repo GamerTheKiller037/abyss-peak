@@ -45,7 +45,7 @@ static func crear(padre: Node, m: MapaNivel, estilo: String, paleta: Dictionary,
 			tipo = _tipo_suelo(estilo, rng)
 			pie = Vector2(cel.x * TAM + rng.randf_range(2.0, 14.0), cel.y * TAM)
 		elif not m.solidos.has(abajo) and not m.solidos.has(abajo + Vector2i(0, 1)) and not m.frente.has(abajo) \
-				and rng.randf() < 0.22:
+				and rng.randf() < 0.28:
 			tipo = _tipo_techo(estilo, rng)
 			pie = Vector2(cel.x * TAM + rng.randf_range(2.0, 14.0), (cel.y + 1) * TAM)
 		if tipo == "":

@@ -40,7 +40,7 @@ var _estaba_atacando: bool = false
 func _ready() -> void:
 	jugador = get_parent() as PersonajeWorm
 	_tajo = Polygon2D.new()
-	_tajo.polygon = _media_luna(14.0, 5.0)
+	_tajo.polygon = _media_luna(15.0, 2.4)
 	_tajo.color = Color(0.85, 1.0, 1.0, 0.0)
 	_tajo.z_index = 2
 	add_child(_tajo)
@@ -83,6 +83,7 @@ func construir(nueva: int) -> void:
 		1: _armar_cangrejo(c)
 		2: _armar_langosta(c)
 		_: _armar_ermitano(c)
+	Acabado.aplicar(_cuerpo)   # sombreado, esquinas redondeadas y contorno (menos plano)
 
 
 # ---------- Piezas ----------
@@ -198,14 +199,18 @@ func _armar_ermitano(c: Color) -> void:
 	_poly(_pinza, [5, -5, 9, -6, 8, -3], c.lightened(0.35))
 
 
+## Media luna fina con las puntas afiladas (estilo Hollow Knight): el grosor es maximo en el
+## centro y 0 en los extremos.
 static func _media_luna(radio: float, grosor: float) -> PackedVector2Array:
 	var p: PackedVector2Array = PackedVector2Array()
-	for i in 9:
-		var a: float = lerpf(-1.1, 1.1, float(i) / 8.0)
+	var n: int = 18
+	for i in n + 1:
+		var a: float = lerpf(-1.3, 1.3, float(i) / n)
 		p.append(Vector2(cos(a), sin(a)) * radio)
-	for i in 9:
-		var a: float = lerpf(1.1, -1.1, float(i) / 8.0)
-		p.append(Vector2(cos(a), sin(a)) * (radio - grosor) + Vector2(-grosor * 0.4, 0))
+	for i in range(n - 1, 0, -1):
+		var t: float = float(i) / n
+		var a2: float = lerpf(-1.3, 1.3, t)
+		p.append(Vector2(cos(a2), sin(a2)) * (radio - grosor * pow(sin(t * PI), 0.8)))
 	return p
 
 
@@ -218,7 +223,6 @@ func _process(delta: float) -> void:
 	if int(InGameData.forma_actual) != forma:
 		construir(int(InGameData.forma_actual))
 	var mirada: float = -1.0 if jugador.animacion != null and jugador.animacion.flip_h else 1.0
-	_cuerpo.scale.x = mirada
 
 	var en_suelo: bool = jugador.is_on_floor()
 	var vel: Vector2 = jugador.velocity
@@ -241,14 +245,22 @@ func _process(delta: float) -> void:
 		escala = Vector2(1.0 - s * 0.18, 1.0 + s * 0.22)
 	elif caminando:
 		dy = -absf(sin(_t * 14.0)) * 1.2
+		rot = 0.07 * mirada + sin(_t * 14.0) * 0.03   # se inclina hacia donde camina
+		escala = Vector2(1.0 + absf(sin(_t * 14.0)) * 0.04, 1.0 - absf(sin(_t * 14.0)) * 0.05)
 	else:
 		# Respiracion + leve balanceo de la cabeza en reposo
 		escala = Vector2(1.0 + sin(_t * 2.5) * 0.045, 1.0 - sin(_t * 2.5) * 0.055)
 		rot = sin(_t * 1.1) * 0.04
 
-	_cuerpo.rotation = rot
-	_cuerpo.scale = Vector2(escala.x * mirada, escala.y)
-	_cuerpo.position.y = dy
+	# Transiciones suaves entre poses (antes saltaba de una a otra); el dash es instantaneo
+	var k_pose: float = 1.0 if jugador.dashing else 1.0 - exp(-16.0 * delta)
+	_cuerpo.rotation = lerp_angle(_cuerpo.rotation, rot, k_pose)
+	var esc_act: Vector2 = Vector2(absf(_cuerpo.scale.x), _cuerpo.scale.y)
+	if signf(_cuerpo.scale.x) != signf(mirada):
+		esc_act = escala   # al voltear no se interpola (evita que se aplaste a 0)
+	var esc: Vector2 = esc_act.lerp(escala, k_pose)
+	_cuerpo.scale = Vector2(esc.x * mirada, esc.y)
+	_cuerpo.position.y = lerpf(_cuerpo.position.y, dy, k_pose)
 
 	# Patas y tentaculos
 	for i in _patas.size():
@@ -337,5 +349,6 @@ static func crear_visual_cascaron(f: int) -> Node2D:
 		_: t._armar_parasito(c)
 	for o in t._ojos:
 		o.color = Color(0.15, 0.15, 0.2)   # cascaron vacio: sin ojos encendidos
+	Acabado.aplicar(raiz)
 	t.free()
 	return raiz

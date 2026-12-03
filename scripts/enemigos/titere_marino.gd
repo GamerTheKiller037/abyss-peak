@@ -74,6 +74,8 @@ func _poli(padre: Node2D, puntos: PackedVector2Array, color: Color, pos: Vector2
 	p.polygon = puntos
 	p.color = color
 	p.position = pos
+	if color.is_equal_approx(ojos):
+		p.set_meta(&"sin_acabado", true)   # los ojos brillan planos (sin sombra ni contorno)
 	padre.add_child(p)
 	return p
 
@@ -112,6 +114,7 @@ func construir(f: String, color1: Color, color2: Color, color_ojos: Color, tipo_
 		_horror()
 	if cabeza != null:
 		_cabeza_base = cabeza.position
+	Acabado.aplicar(self)   # sombreado, esquinas redondeadas y contorno (menos plano)
 
 
 func _esqueleto(largo_pierna: float) -> void:

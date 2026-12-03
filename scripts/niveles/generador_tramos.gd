@@ -235,11 +235,11 @@ static func _poner_fauna(m: MapaNivel, s: Rect2i, rng: RandomNumberGenerator, es
 		"algas": Color(0.6, 1.0, 0.7), "superficie": Color(0.85, 1.0, 1.0)}
 	var c: Color = paleta.get(estilo, color_luz)
 	var r: float = rng.randf()
-	if r < 0.55:
+	if r < 0.62:
 		m.fauna(cx + rng.randi_range(-3, 3), s.position.y + maxi(3, s.size.y / 2 - 1), "peces", mini(s.size.x - 4, 14), c)
-	elif r < 0.8:
+	else:
 		m.fauna(cx, s.position.y + maxi(3, s.size.y / 2), "medusas", mini(s.size.x - 4, 10), c.lerp(Color(1.0, 0.6, 0.9), 0.4))
-	if not m.es_solido(cx, py - 1) and m.es_solido(cx, py) and rng.randf() < 0.6:
+	if not m.es_solido(cx, py - 1) and m.es_solido(cx, py) and rng.randf() < 0.75:
 		m.fauna(cx, py - 1, "cangrejos", mini(s.size.x - 6, 10), Color(0.9, 0.45, 0.3))
 
 

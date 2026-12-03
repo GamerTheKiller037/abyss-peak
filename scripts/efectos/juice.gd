@@ -215,30 +215,46 @@ static func fantasma(padre: Node, origen: CanvasItem, color: Color) -> void:
 
 ## Tajo del ataque: media luna brillante que barre en la direccion del golpe y se desvanece.
 static func tajo(padre: Node, pos: Vector2, angulo: float, color: Color, radio: float = 20.0) -> void:
+	# Tajo al estilo Hollow Knight: una media luna FINA con las dos puntas afiladas (grosor 0 en los
+	# extremos y maximo en el centro), mas un filo blanco aun mas delgado por fuera. Barre ~150
+	# grados y se desvanece rapido.
 	if padre == null:
 		return
-	var p: Polygon2D = Polygon2D.new()
-	var pts: PackedVector2Array = PackedVector2Array()
-	var n: int = 12
-	for i in n + 1:   # borde exterior
-		var a: float = lerpf(-1.1, 1.1, float(i) / n)
-		pts.append(Vector2(cos(a), sin(a)) * radio)
-	for i in range(n, -1, -1):   # borde interior (mas fino en las puntas)
-		var a2: float = lerpf(-1.1, 1.1, float(i) / n)
-		var grosor: float = 0.55 + 0.25 * absf(float(i) / n - 0.5) * 2.0
-		pts.append(Vector2(cos(a2), sin(a2)) * radio * grosor + Vector2(-radio * 0.25, 0))
-	p.polygon = pts
-	p.color = color
+	var raiz: Node2D = Node2D.new()
+	raiz.z_index = 11
 	var m: CanvasItemMaterial = CanvasItemMaterial.new()
 	m.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
-	p.material = m
-	p.z_index = 11
-	padre.add_child(p)
-	p.global_position = pos
-	p.rotation = angulo - 0.5
-	p.scale = Vector2(0.6, 0.6)
-	var tw: Tween = p.create_tween().set_parallel(true)
-	tw.tween_property(p, "rotation", angulo + 0.35, 0.12).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
-	tw.tween_property(p, "scale", Vector2(1.1, 1.1), 0.12).set_ease(Tween.EASE_OUT)
-	tw.tween_property(p, "modulate:a", 0.0, 0.16).set_delay(0.04)
-	tw.chain().tween_callback(p.queue_free)
+	m.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
+	raiz.material = m
+	padre.add_child(raiz)
+	raiz.global_position = pos
+	raiz.add_child(_media_luna(radio, 0.16, 1.3, color))
+	raiz.add_child(_media_luna(radio * 1.02, 0.05, 1.3, Color(1.0, 1.0, 1.0, minf(1.0, color.a + 0.25))))
+	for h in raiz.get_children():
+		(h as CanvasItem).use_parent_material = true
+	raiz.rotation = angulo - 0.55
+	raiz.scale = Vector2(0.8, 0.8)
+	var tw: Tween = raiz.create_tween().set_parallel(true)
+	tw.tween_property(raiz, "rotation", angulo + 0.3, 0.11).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	tw.tween_property(raiz, "scale", Vector2(1.06, 1.06), 0.11).set_ease(Tween.EASE_OUT)
+	tw.tween_property(raiz, "modulate:a", 0.0, 0.14).set_delay(0.05)
+	tw.chain().tween_callback(raiz.queue_free)
+
+
+## Media luna con puntas: borde exterior en "radio", el interior se acerca en el centro (grosor
+## maximo = grosor*radio) y toca el exterior en las puntas. "medio_ang" = mitad del arco (rad).
+static func _media_luna(radio: float, grosor: float, medio_ang: float, color: Color) -> Polygon2D:
+	var p: Polygon2D = Polygon2D.new()
+	var pts: PackedVector2Array = PackedVector2Array()
+	var n: int = 22
+	for i in n + 1:
+		var a: float = lerpf(-medio_ang, medio_ang, float(i) / n)
+		pts.append(Vector2(cos(a), sin(a)) * radio)
+	for i in range(n - 1, 0, -1):
+		var t: float = float(i) / n
+		var a2: float = lerpf(-medio_ang, medio_ang, t)
+		var g: float = grosor * pow(sin(t * PI), 0.8)
+		pts.append(Vector2(cos(a2), sin(a2)) * radio * (1.0 - g))
+	p.polygon = pts
+	p.color = color
+	return p

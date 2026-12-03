@@ -120,7 +120,8 @@ func _ready() -> void:
 	var caja: CollisionShape2D = area_ataque.get_node_or_null("CollisionShape2D") as CollisionShape2D
 	if caja != null and caja.shape is RectangleShape2D:
 		var r: RectangleShape2D = (caja.shape as RectangleShape2D).duplicate() as RectangleShape2D
-		r.size = Vector2(maxf(r.size.x, 38.0), maxf(r.size.y, 26.0))
+		# x = alcance (no cambia); y = lo que recorre la espada al barrer (mas amplio: 26 -> 36)
+		r.size = Vector2(maxf(r.size.x, 38.0), maxf(r.size.y, 36.0))
 		caja.shape = r
 	add_to_group("personajes")
 	# Apariencia procedural: el AnimatedSprite2D se conserva (su flip_h indica hacia donde mira)
@@ -582,7 +583,7 @@ func _ejecutar_ataque(dir: Vector2) -> void:
 	area_ataque.rotation = dir.angle()
 	area_ataque.set_deferred("monitoring", true)
 	Sonidos.reproducir(&"golpe", -8.0)
-	Juice.tajo(get_parent(), global_position + centro_cuerpo + dir * 6.0, dir.angle(), Color(0.75, 0.95, 1.0, 0.7), DISTANCIA_ATAQUE * 0.9)
+	Juice.tajo(get_parent(), global_position + centro_cuerpo + dir * 4.0, dir.angle(), Color(0.78, 0.96, 1.0, 0.75), DISTANCIA_ATAQUE * 1.0)
 
 	await get_tree().create_timer(DURACION_ATAQUE).timeout
 	area_ataque.set_deferred("monitoring", false)

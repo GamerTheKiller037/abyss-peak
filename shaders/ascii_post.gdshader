@@ -152,13 +152,20 @@ void fragment() {
 	float cs = cs_terreno;
 	vec2 cell = floor(w / cs_terreno);
 
+	// Mascara de entidades leida UNA vez en este pixel (sirve para la capa y para el contorno).
+	// Ronda 9: la capa de entidad se decide POR PIXEL (antes por celda). Asi los caracteres de un
+	// personaje quedan recortados exactamente a su silueta y no "se salen" hacia un lado de la
+	// rejilla: antes se veian desplazados respecto al personaje real.
+	float me = 0.0;
+	bool borde_entidad = false;   // celda de entidad cuyo centro cae fuera de la silueta
 	if (usar_mascaras) {
-		vec2 cell_e = floor(w / cs_entidad);
-		vec2 centro_e = (cell_e + 0.5) * cs_entidad + ancla;
-		if (texture(mask_entidad, a_mascara(centro_e)).a > 0.5) {
+		me = texture(mask_entidad, a_mascara(s)).a;
+		if (me > 0.5) {
 			capa = 2;
 			cs = cs_entidad;
-			cell = cell_e;
+			cell = floor(w / cs_entidad);
+			vec2 centro_e = (cell + 0.5) * cs_entidad + ancla;
+			borde_entidad = texture(mask_entidad, a_mascara(centro_e)).a < 0.5;
 		} else {
 			vec2 centro_t = (cell + 0.5) * cs_terreno + ancla;
 			if (texture(mask_terreno, a_mascara(centro_t)).a > 0.5) {
@@ -173,8 +180,9 @@ void fragment() {
 	}
 
 	vec2 centro = (cell + 0.5) * cs + ancla;
-	vec3 src = textureLod(screen_tex, centro * SCREEN_PIXEL_SIZE, 0.0).rgb;
 	vec3 here = textureLod(screen_tex, SCREEN_UV, 0.0).rgb;
+	// En el borde de la silueta el centro de la celda cae en el fondo: se usa el color del pixel
+	vec3 src = borde_entidad ? here : textureLod(screen_tex, centro * SCREEN_PIXEL_SIZE, 0.0).rgb;
 	float gray = dot(src, vec3(0.299, 0.587, 0.114));
 
 	// Luminancia con contraste y un parpadeo SUAVE (cada celda oscila con su propia fase)
@@ -214,9 +222,9 @@ void fragment() {
 			// Oclusion: cuanta roca hay encima (2 y 4 celdas) -> mas adentro, mas oscuro
 			if (usar_mascaras) {
 				vec2 centro_t = (cell + 0.5) * cs + ancla;
-				float a1 = texture(mask_terreno, a_mascara(centro_t - vec2(0.0, cs * 2.0))).a;
-				float a2 = texture(mask_terreno, a_mascara(centro_t - vec2(0.0, cs * 4.0))).a;
-				oclusion = 1.0 - profundidad_roca * (step(0.5, a1) + step(0.5, a2)) * relieve;
+				// Una sola lectura (3 celdas arriba) en vez de dos: mismo efecto, menos coste
+				float a1 = texture(mask_terreno, a_mascara(centro_t - vec2(0.0, cs * 3.0))).a;
+				oclusion = 1.0 - profundidad_roca * 2.0 * step(0.5, a1) * relieve;
 			}
 		}
 	} else {
@@ -239,14 +247,14 @@ void fragment() {
 	float canto = 0.0;
 	if (gid != 0 && capa != 0 && m < 0.5 && relieve > 0.0) {
 		float o = max(1.0, floor(cs / 6.0));
-		canto = max(glifo(capa, gid, lp - vec2(o, o), cs), glifo(capa, gid, lp - vec2(o * 2.0, o * 2.0), cs) * 0.6);
+		// Solo hacia ABAJO (antes tambien a la derecha: corria el peso visual de cada letra a la derecha)
+		canto = glifo(capa, gid, lp - vec2(0.0, o), cs);
 	}
 	vec3 result = (col * m + col * canto * fuerza_canto * 0.45 * relieve + here * mezcla) * tint;
 
 	// Contorno luminoso alrededor de las entidades (banda de ~1 pixel del juego)
 	if (usar_mascaras && capa != 2) {
-		float me = texture(mask_entidad, a_mascara(s)).a;
-		if (me > 0.08 && me < 0.5) {
+		if (me > 0.08) {
 			result = mix(result, color_contorno * tint, fuerza_contorno);
 		}
 	}
