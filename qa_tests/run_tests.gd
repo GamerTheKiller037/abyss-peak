@@ -147,6 +147,7 @@ func _correr() -> void:
 	await _pruebas_detalles()
 	await _pruebas_r7()
 	await _pruebas_r8()
+	await _pruebas_r10()
 	print("=== RESUMEN: %d pruebas, %d fallos ===" % [resultados.size(), fallos])
 	get_tree().quit(0)
 
@@ -987,3 +988,138 @@ func _pruebas_r8() -> void:
 	mundo.queue_free()
 	igd.reiniciar_partida()
 	await esperar(5)
+
+
+## Ronda 10: hechizos W/S + Shift, efectos de objetos, fondo anclado del nivel 3 y menus adornados.
+func _pruebas_r10() -> void:
+	var igd: Node = get_node("/root/InGameData")
+	igd.reiniciar_partida()
+	var mundo: Node2D = Node2D.new()
+	get_tree().root.add_child(mundo)
+	var suelo: StaticBody2D = StaticBody2D.new()
+	suelo.collision_layer = 1
+	var forma: CollisionShape2D = CollisionShape2D.new()
+	var rect: RectangleShape2D = RectangleShape2D.new()
+	rect.size = Vector2(2000, 32)
+	forma.shape = rect
+	suelo.add_child(forma)
+	mundo.add_child(suelo)
+	suelo.global_position = Vector2(0, 216)
+	var pj: PersonajeWorm = (load("res://escenas/personajes/personaje_worm/personaje.tscn") as PackedScene).instantiate() as PersonajeWorm
+	mundo.add_child(pj)
+	pj.global_position = Vector2(0, 160)
+	pj._aplicar_forma(1 as FormaStats.Forma, 999.0)
+	await esperar(20)
+	# --- T46: W + Shift (aullido) dana al enemigo de ARRIBA y no al de al lado ---
+	var arriba: EnemigoMarino = CatalogoEnemigos.crear(String(CatalogoEnemigos.DATOS.keys()[0]))
+	var lado: EnemigoMarino = CatalogoEnemigos.crear(String(CatalogoEnemigos.DATOS.keys()[0]))
+	mundo.add_child(arriba)
+	mundo.add_child(lado)
+	arriba.vida = 999
+	lado.vida = 999
+	arriba.global_position = pj.global_position + Vector2(0, -50)
+	lado.global_position = pj.global_position + Vector2(90, 0)
+	arriba.process_mode = Node.PROCESS_MODE_PAUSABLE
+	await esperar(2)
+	arriba.global_position = pj.global_position + Vector2(0, -50)
+	lado.global_position = pj.global_position + Vector2(90, 0)
+	igd.esencia = 100.0
+	igd.estamina = 100.0
+	var esencia0: float = igd.esencia
+	Input.action_press("arriba")
+	pj._intentar_magia()
+	Input.action_release("arriba")
+	await get_tree().create_timer(0.3).timeout
+	ok("T46-aullido-arriba", arriba.vida < 999 and lado.vida == 999 and igd.esencia < esencia0,
+		"enemigo arriba %d (dos golpes), enemigo al lado %d, esencia %.0f -> %.0f" % [arriba.vida, lado.vida, esencia0, igd.esencia])
+	arriba.queue_free()
+	lado.queue_free()
+	await esperar(3)
+	# --- T47: S + Shift en el aire: picada invulnerable y onda en area al aterrizar ---
+	pj.global_position = Vector2(0, 60)
+	pj.velocity = Vector2.ZERO
+	await esperar(2)
+	var cerca: EnemigoMarino = CatalogoEnemigos.crear(String(CatalogoEnemigos.DATOS.keys()[0]))
+	mundo.add_child(cerca)
+	cerca.vida = 999
+	await esperar(1)
+	cerca.global_position = Vector2(36, 199)
+	igd.esencia = 100.0
+	igd.estamina = 100.0
+	var vida_pj: int = igd.vida
+	Input.action_press("abajo")
+	pj._intentar_magia()
+	Input.action_release("abajo")
+	var picando: bool = pj.descendiendo
+	EnemigoMarino.danar_jugador(pj, 10)
+	var invul: bool = igd.vida == vida_pj
+	var cuadros: int = 0
+	while pj.descendiendo and cuadros < 120:
+		await esperar(1)
+		cuadros += 1
+		cerca.global_position = Vector2(36, 199)
+	await esperar(2)
+	ok("T47-descenso-area", picando and invul and not pj.descendiendo and pj.is_on_floor() and cerca.vida < 999,
+		"picada=%s invulnerable=%s aterrizo en %d cuadros, enemigo a 36 px: vida %d" % [picando, invul, cuadros, cerca.vida])
+	cerca.queue_free()
+	# --- T48: efectos de alga, perla y bomba de tinta ---
+	igd.vida = maxi(1, igd.vida_max - 30)
+	pj._alga_restante = 0.0
+	pj._enfriamiento_objeto = 0.0
+	EfectoAura.aplicar(pj, "alga", 1.0, pj.centro_cuerpo)
+	EfectoAura.aplicar(pj, "alga", 1.0, pj.centro_cuerpo)   # reusar: solo reinicia el tiempo
+	EfectoAura.aplicar(pj, "perla", 1.0, pj.centro_cuerpo)
+	await esperar(2)
+	var auras: int = 0
+	for h in pj.get_children():
+		if h is EfectoAura:
+			auras += 1
+	var bomba: Arrojable = Arrojable.crear("bomba_tinta", Vector2.RIGHT)
+	mundo.add_child(bomba)
+	bomba.global_position = Vector2(0, 190)
+	bomba._explotar()
+	await esperar(3)
+	var charco: bool = false
+	for h in mundo.get_children():
+		if h is Polygon2D and (h as Polygon2D).color.r < 0.1 and (h as Polygon2D).z_index == 5:
+			charco = true
+	await get_tree().create_timer(2.6).timeout
+	var quedan: int = 0
+	for h in pj.get_children():
+		if h is EfectoAura:
+			quedan += 1
+	ok("T48-efectos-objetos", auras == 2 and quedan == 0 and charco,
+		"auras activas %d (alga reusada + perla), se borran solas (quedan %d), charco de tinta=%s" % [auras, quedan, charco])
+	mundo.queue_free()
+	igd.reiniciar_partida()
+	await esperar(3)
+	# --- T49: fondo ASCII anclado a pantalla (parpadeo del nivel 3) ---
+	var ascii: AsciiPost = (load("res://escenas/efectos/ascii_post.tscn") as PackedScene).instantiate() as AsciiPost
+	get_tree().root.add_child(ascii)
+	await esperar(2)
+	ascii.fondo_anclado_pantalla = true
+	var mat_ok: bool = false
+	for n in ascii.find_children("*", "CanvasItem", true, false):
+		var m: ShaderMaterial = (n as CanvasItem).material as ShaderMaterial
+		if m != null and m.get_shader_parameter("fondo_anclado_pantalla") == true:
+			mat_ok = true
+	var n3: Script = load("res://scripts/niveles/nivel_03_superficie.gd") as Script
+	var src_ok: bool = n3.source_code.contains("fondo_ascii_pantalla = true")
+	ok("T49-fondo-anclado-n3", mat_ok and src_ok, "uniform en el shader=%s, el nivel 3 lo activa=%s" % [mat_ok, src_ok])
+	ascii.queue_free()
+	# --- T50: menus con adornos (marco, separador, consejo de pausa) ---
+	var pausa: MenuPausa = MenuPausa.new()
+	get_tree().root.add_child(pausa)
+	await esperar(2)
+	pausa.abrir()
+	await esperar(2)
+	var marcos: int = 0
+	for n2 in pausa.find_children("*", "Control", true, false):
+		if n2 is MarcoAbisal:
+			marcos += 1
+	var consejo: bool = pausa._consejo.text.begins_with("Consejo:")
+	pausa.cerrar()
+	pausa.queue_free()
+	await esperar(2)
+	ok("T50-menus-adornados", marcos >= 3 and consejo and not get_tree().paused,
+		"marcos/separadores en pausa+opciones=%d, consejo=%s" % [marcos, consejo])

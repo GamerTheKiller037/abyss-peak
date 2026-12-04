@@ -25,6 +25,9 @@ var _rayos: Array[Polygon2D] = []
 var _algas: Array[Line2D] = []
 var _siluetas: Array[Polygon2D] = []
 var _t: float = 0.0
+var _titulo: Label
+var _halo: Label
+var _leviatan: Node2D
 
 
 func _ready() -> void:
@@ -147,6 +150,7 @@ func _crear_oceano() -> void:
 		pez.set_meta(&"banco", true)
 		add_child(pez)
 		_siluetas.append(pez)
+	_crear_leviatan()
 	var luz: PointLight2D = PointLight2D.new()
 	luz.texture = GeneradorTiles.textura_luz()
 	luz.position = Vector2(213, 20)
@@ -156,8 +160,52 @@ func _crear_oceano() -> void:
 	add_child(luz)
 
 
+## Silueta enorme y lejana que cruza el fondo muy despacio cada minuto (le da escala al abismo).
+func _crear_leviatan() -> void:
+	_leviatan = Node2D.new()
+	var cuerpo: Polygon2D = Polygon2D.new()
+	var pts: PackedVector2Array = PackedVector2Array()
+	for i in 17:
+		var t: float = float(i) / 16.0
+		pts.append(Vector2(lerpf(-150, 150, t), -sin(PI * pow(t, 0.7)) * 26.0))
+	for i in range(16, -1, -1):
+		var t2: float = float(i) / 16.0
+		pts.append(Vector2(lerpf(-150, 150, t2), sin(PI * pow(t2, 0.7)) * 18.0))
+	cuerpo.polygon = pts
+	cuerpo.color = Color(0.02, 0.06, 0.11, 0.85)
+	_leviatan.add_child(cuerpo)
+	var cola: Polygon2D = Polygon2D.new()
+	cola.polygon = TitereMarino.pts([-145, 0, -185, -26, -175, 0, -185, 22])
+	cola.color = cuerpo.color
+	_leviatan.add_child(cola)
+	var aleta: Polygon2D = Polygon2D.new()
+	aleta.polygon = TitereMarino.pts([20, -20, -10, -46, -30, -18])
+	aleta.color = cuerpo.color
+	_leviatan.add_child(aleta)
+	var ojo: Polygon2D = Polygon2D.new()
+	ojo.polygon = TitereMarino.elipse(2.0, 1.4, 8, Vector2(118, -6))
+	ojo.color = Color(0.6, 1.0, 0.9, 0.55)
+	_leviatan.add_child(ojo)
+	_leviatan.position = Vector2(-260, 110)
+	_leviatan.scale = Vector2(0.8, 0.8)
+	add_child(_leviatan)
+	# Va detras de rayos, peces y algas
+	move_child(_leviatan, 1)
+
+
 func _process(delta: float) -> void:
 	_t += delta
+	if _leviatan != null:
+		_leviatan.position.x += 9.0 * delta
+		_leviatan.position.y = 110.0 + sin(_t * 0.25) * 10.0
+		_leviatan.rotation = sin(_t * 0.25 + 1.2) * 0.03
+		if _leviatan.position.x > 720.0:
+			_leviatan.position.x = -300.0
+	if _titulo != null:
+		# Titulo que flota y un halo que respira detras
+		_titulo.position.y = 22.0 + sin(_t * 1.1) * 1.5
+		_halo.position.y = _titulo.position.y
+		_halo.modulate.a = 0.35 + 0.25 * sin(_t * 1.7)
 	for i in _rayos.size():
 		_rayos[i].color.a = 0.07 + 0.05 * sin(_t * 0.6 + i * 1.7)
 	for s in _siluetas:
@@ -184,18 +232,34 @@ func _crear_ui() -> void:
 	_ui.set_anchors_preset(Control.PRESET_FULL_RECT)
 	capa.add_child(_ui)
 
+	# Halo: el mismo titulo con un contorno grueso y difuso detras
+	_halo = MenuEstilo.titulo("ABYSS PEAK", 30)
+	_halo.add_theme_color_override("font_color", Color(0.3, 0.9, 1.0, 0.0))
+	_halo.add_theme_constant_override("outline_size", 14)
+	_halo.add_theme_color_override("font_outline_color", Color(0.15, 0.7, 0.85, 0.35))
+	_halo.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0))
+	_halo.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_halo.position = Vector2(-120, 22)
+	_halo.size = Vector2(240, 40)
+	_ui.add_child(_halo)
 	var titulo: Label = MenuEstilo.titulo("ABYSS PEAK", 30)
 	titulo.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	titulo.position = Vector2(-120, 22)
 	titulo.size = Vector2(240, 40)
 	_ui.add_child(titulo)
+	_titulo = titulo
 	var lema: Label = MenuEstilo.etiqueta("Asciende desde la fosa. Reclama la luz.", 8)
 	lema.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	lema.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	lema.position = Vector2(-120, 60)
-	lema.size = Vector2(240, 12)
+	lema.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	lema.offset_top = 60.0
+	lema.offset_bottom = 72.0
 	_ui.add_child(lema)
-	_cabecera = [titulo, lema]
+	var sep: MarcoAbisal = MarcoAbisal.separador(200.0)
+	sep.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	sep.position = Vector2(-100, 73)
+	sep.size = Vector2(200, 7)
+	_ui.add_child(sep)
+	_cabecera = [titulo, lema, _halo, sep]
 
 	_principal = VBoxContainer.new()
 	_principal.add_theme_constant_override("separation", 4)
@@ -209,6 +273,18 @@ func _crear_ui() -> void:
 	_boton_cargar = cargar
 	_agregar_boton(_principal, "Opciones", _abrir_opciones)
 	_agregar_boton(_principal, "Salir", func() -> void: get_tree().quit())
+	# Marco ornamentado alrededor de los botones (sigue al VBox y se oculta con el)
+	var marco: MarcoAbisal = MarcoAbisal.new()
+	marco.objetivo = _principal
+	marco.margen = 8.0
+	_ui.add_child(marco)
+	var beta: Label = MenuEstilo.etiqueta("beta  -  v0.10", 7)
+	beta.add_theme_color_override("font_color", Color(0.5, 0.75, 0.85, 0.7))
+	beta.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	beta.offset_left = 4.0
+	beta.offset_top = -12.0
+	beta.offset_bottom = -2.0
+	_ui.add_child(beta)
 
 	_espacios = PanelContainer.new()
 	_espacios.add_theme_stylebox_override("panel", MenuEstilo.caja())
@@ -221,6 +297,8 @@ func _crear_ui() -> void:
 	_espacios.add_child(vb)
 	_titulo_espacios = MenuEstilo.titulo("NUEVO JUEGO", 12)
 	vb.add_child(_titulo_espacios)
+	vb.add_child(MarcoAbisal.separador(180.0))
+	MarcoAbisal.enmarcar(_espacios)
 	_lista_espacios = VBoxContainer.new()
 	_lista_espacios.add_theme_constant_override("separation", 3)
 	vb.add_child(_lista_espacios)
@@ -234,9 +312,9 @@ func _crear_ui() -> void:
 	_ui.add_child(_opciones)
 
 	var ayuda: Label = MenuEstilo.etiqueta("Flechas / raton para elegir   Enter: aceptar   Esc: volver", 7)
-	ayuda.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	ayuda.position = Vector2(-120, -14)
-	ayuda.size = Vector2(240, 10)
+	ayuda.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	ayuda.offset_top = -14.0
+	ayuda.offset_bottom = -4.0
 	ayuda.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_ui.add_child(ayuda)
 

@@ -9,6 +9,9 @@ extends Node2D
 var esencia: bool = false
 var _luz: PointLight2D
 var _t: float = 0.0
+var _orbes: Array[Node2D] = []
+var _segundo_pulso: bool = false
+var _aditivo: CanvasItemMaterial
 const DURACION: float = 1.1
 
 
@@ -23,6 +26,8 @@ func _ready() -> void:
 	var c: Color = IconosObjetos.COLOR_ESENCIA if esencia else IconosObjetos.COLOR_VIDA
 	var aditivo: CanvasItemMaterial = CanvasItemMaterial.new()
 	aditivo.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	aditivo.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
+	_aditivo = aditivo
 
 	var p: CPUParticles2D = CPUParticles2D.new()
 	p.one_shot = true
@@ -90,6 +95,46 @@ func _ready() -> void:
 	_luz.energy = 0.0
 	add_child(_luz)
 	EfectosCamara.sacudir(get_tree(), 0.8, 0.12)
+	_columna(c)
+	if esencia:
+		# Dos orbes que giran en espiral hacia el cuerpo
+		for k in 3:
+			var o: Polygon2D = Polygon2D.new()
+			o.polygon = TitereMarino.elipse(1.6, 1.6, 8, Vector2.ZERO)
+			o.color = Color(0.85, 0.7, 1.0, 0.95)
+			o.material = aditivo
+			add_child(o)
+			_orbes.append(o)
+	else:
+		# Cruces "+" que suben flotando (se lee "vida" sin mirar el HUD)
+		for k in 3:
+			var cruz: Polygon2D = Polygon2D.new()
+			cruz.polygon = PackedVector2Array([Vector2(-0.7, -2.4), Vector2(0.7, -2.4), Vector2(0.7, -0.7), Vector2(2.4, -0.7),
+				Vector2(2.4, 0.7), Vector2(0.7, 0.7), Vector2(0.7, 2.4), Vector2(-0.7, 2.4), Vector2(-0.7, 0.7),
+				Vector2(-2.4, 0.7), Vector2(-2.4, -0.7), Vector2(-0.7, -0.7)])
+			cruz.color = Color(1.0, 0.85, 0.55, 0.95)
+			cruz.material = aditivo
+			cruz.position = Vector2(-8.0 + k * 8.0, -2.0 + absf(k - 1) * 4.0)
+			cruz.scale = Vector2.ZERO
+			add_child(cruz)
+			var tc: Tween = cruz.create_tween()
+			tc.tween_interval(0.08 * k)
+			tc.tween_property(cruz, "scale", Vector2.ONE, 0.15).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			tc.parallel().tween_property(cruz, "position:y", cruz.position.y - 20.0, 0.8).set_ease(Tween.EASE_OUT)
+			tc.parallel().tween_property(cruz, "modulate:a", 0.0, 0.5).set_delay(0.35)
+
+
+## Columna de luz vertical que nace del cuerpo (degradado de abajo a arriba).
+func _columna(c: Color) -> void:
+	var col: Polygon2D = Polygon2D.new()
+	col.polygon = PackedVector2Array([Vector2(-6, 6), Vector2(6, 6), Vector2(3, -34), Vector2(-3, -34)])
+	col.vertex_colors = PackedColorArray([Color(c, 0.55), Color(c, 0.55), Color(c, 0.0), Color(c, 0.0)])
+	col.material = _aditivo
+	col.scale = Vector2(0.3, 0.0)
+	add_child(col)
+	var tw: Tween = col.create_tween()
+	tw.tween_property(col, "scale", Vector2(1.0, 1.0), 0.2).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	tw.tween_property(col, "scale:x", 0.0, 0.5).set_ease(Tween.EASE_IN)
 
 
 func _process(delta: float) -> void:
@@ -97,5 +142,17 @@ func _process(delta: float) -> void:
 	var k: float = _t / DURACION
 	# Luz que sube y baja suave (sin parpadeo)
 	_luz.energy = sin(clampf(k, 0.0, 1.0) * PI) * (1.6 if not esencia else 1.3)
+	for i in _orbes.size():
+		var r: float = maxf(0.0, 20.0 * (1.0 - k * 1.6))
+		var a: float = _t * 9.0 + TAU * float(i) / float(_orbes.size())
+		_orbes[i].position = Vector2(cos(a), sin(a) * 0.8) * r
+		_orbes[i].visible = r > 0.5
+	# Segundo pulso cuando "entra" el efecto: anillo hacia afuera y destello
+	if not _segundo_pulso and k >= 0.55:
+		_segundo_pulso = true
+		var c: Color = IconosObjetos.COLOR_ESENCIA if esencia else IconosObjetos.COLOR_VIDA
+		var padre: Node = get_parent().get_parent() if get_parent() != null else null
+		Juice.anillo(padre, global_position, Color(c.lightened(0.3), 0.85), 24.0, 0.35, 0.8)
+		Juice.destello(padre, global_position, c, 2.6, 1.0)
 	if _t >= DURACION + 0.3:
 		queue_free()

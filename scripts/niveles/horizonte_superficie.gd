@@ -36,7 +36,7 @@ func _ready() -> void:
 	_crear_cielo_y_sol()
 	_crear_superficie()
 	_crear_rocas()
-	_crear_particulas()
+	# (ronda 10) sin los destellos de la superficie: con el filtro ASCII parpadeaban y mareaban
 
 
 func _poly(pts: PackedVector2Array, colores: PackedColorArray, padre: Node2D) -> Polygon2D:
@@ -161,14 +161,14 @@ func _process(delta: float) -> void:
 		_y = c.y   # teletransporte (altar, reaparecer): se recoloca de golpe
 	_y = lerpf(_y, c.y, 1.0 - exp(-SEGUIMIENTO_Y * delta))
 	_y = clampf(_y, c.y - 70.0, c.y + 70.0)   # en caidas largas no se queda atras del todo
-	global_position = Vector2(c.x, _y).round()
+	global_position = Vector2(c.x, _y)
 	_lejos.position.x = -c.x * PARALAJE_X
 	# La superficie ondula (dos senos) y el sol "tiembla" como visto a traves del agua
 	var pts: PackedVector2Array = _ola.points
 	for i in pts.size():
 		var x: float = pts[i].x
-		pts[i].y = SUPERFICIE + sin(_t * 1.4 + x * 0.045) * 1.6 + sin(_t * 0.8 - x * 0.11) * 0.9
+		pts[i].y = SUPERFICIE + sin(_t * 0.7 + x * 0.045) * 1.2 + sin(_t * 0.4 - x * 0.11) * 0.6
 	_ola.points = pts
 	_ola_brillo.points = pts
-	_sol.scale = Vector2(1.0 + 0.04 * sin(_t * 1.7), 1.0 + 0.06 * sin(_t * 1.3 + 1.0))
-	_sol.rotation = 0.03 * sin(_t * 0.9)
+	# Ondulacion del sol mas lenta y suave (con ASCII los cambios rapidos se veian como parpadeo)
+	_sol.scale = Vector2(1.0 + 0.015 * sin(_t * 0.6), 1.0 + 0.02 * sin(_t * 0.5 + 1.0))

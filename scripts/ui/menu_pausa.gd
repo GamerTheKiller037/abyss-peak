@@ -10,6 +10,17 @@ var _caja: PanelContainer
 var _botones: VBoxContainer
 var _opciones: PanelOpciones
 var _fondo: ColorRect
+var _consejo: Label
+
+const CONSEJOS: Array[String] = [
+	"W + Shift: Aullido abisal, golpea todo lo que hay encima.",
+	"S + Shift en el aire: te lanzas en picada sin recibir dano y estallas al caer.",
+	"El dash te hace invulnerable: usalo para atravesar ataques.",
+	"La perla de aliento llena tu estamina y la recupera mucho mas rapido por 15 s.",
+	"El alga curativa cura 3 de vida por segundo durante 10 s.",
+	"La bomba de tinta dana en area: lanzala contra grupos.",
+	"Golpea hacia abajo en el aire (pogo) para rebotar sobre enemigos.",
+]
 
 
 func _ready() -> void:
@@ -25,7 +36,7 @@ func _ready() -> void:
 	_caja = PanelContainer.new()
 	_caja.add_theme_stylebox_override("panel", MenuEstilo.caja())
 	_caja.set_anchors_preset(Control.PRESET_CENTER)
-	_caja.position = Vector2(-72, -50)
+	_caja.position = Vector2(-72, -64)
 	add_child(_caja)
 	_botones = VBoxContainer.new()
 	_botones.add_theme_constant_override("separation", 4)
@@ -34,6 +45,14 @@ func _ready() -> void:
 	_boton("Continuar", cerrar)
 	_boton("Opciones", _abrir_opciones)
 	_boton("Salir al menu", _salir)
+	_botones.add_child(MarcoAbisal.separador(120.0))
+	_consejo = MenuEstilo.etiqueta("", 7)
+	_consejo.add_theme_color_override("font_color", Color(0.6, 0.85, 0.9, 0.85))
+	_consejo.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_consejo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_consejo.custom_minimum_size = Vector2(130, 0)
+	_botones.add_child(_consejo)
+	MarcoAbisal.enmarcar(_caja)
 
 	_opciones = PanelOpciones.new()
 	_opciones.set_anchors_preset(Control.PRESET_CENTER)
@@ -55,6 +74,7 @@ func abrir() -> void:
 	visible = true
 	_caja.visible = true
 	_opciones.visible = false
+	_consejo.text = "Consejo: " + CONSEJOS[randi() % CONSEJOS.size()]
 	get_tree().paused = true
 	(_botones.get_child(1) as Button).grab_focus.call_deferred()
 

@@ -42,6 +42,13 @@ static var escala_entidad_global: float = 0.75
 		tinte = value
 		_aplicar_parametro(&"tint", value)
 
+## Ronda 10: ancla la rejilla del FONDO a la pantalla (para fondos que siguen a la camara; evita
+## el parpadeo del horizonte de La Superficie).
+var fondo_anclado_pantalla: bool = false:
+	set(value):
+		fondo_anclado_pantalla = value
+		_aplicar_parametro(&"fondo_anclado_pantalla", value)
+
 ## Si es false no se crean las mascaras (todo usa la celda del terreno, como antes).
 @export var usar_mascaras: bool = true
 
@@ -81,6 +88,7 @@ func _ready() -> void:
 		if escena != null:
 			etiquetar_arbol(escena)
 	_aplicar_parametro(&"usar_mascaras", usar_mascaras)
+	_aplicar_parametro(&"fondo_anclado_pantalla", fondo_anclado_pantalla)
 	RenderingServer.frame_pre_draw.connect(_sincronizar)
 	_sincronizar()
 

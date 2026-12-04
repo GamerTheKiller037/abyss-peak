@@ -300,7 +300,7 @@ func _process(delta: float) -> void:
 		var k: float = clampf(_tajo_t / 0.18, 0.0, 1.0)
 		_tajo.position = jugador.area_ataque.position - position
 		_tajo.rotation = _dir_ataque.angle() + lerpf(0.6, -0.6, k) * (1.0 if _dir_ataque.x >= 0.0 else -1.0)
-		_tajo.color = Color(0.85, 1.0, 1.0, k * 0.9)
+		_tajo.color = Color(0.85, 1.0, 1.0, 0.0)   # el tajo visible lo dibuja Juice.tajo (antes salian dos)
 		_tajo.scale = Vector2.ONE * (0.8 + (1.0 - k) * 0.5) * (1.0 + forma * 0.12)
 	else:
 		_tajo.color.a = 0.0

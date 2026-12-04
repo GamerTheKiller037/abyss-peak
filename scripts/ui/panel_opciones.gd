@@ -17,6 +17,8 @@ func _ready() -> void:
 	vb.add_theme_constant_override("separation", 2)
 	add_child(vb)
 	vb.add_child(MenuEstilo.titulo("OPCIONES", 12))
+	vb.add_child(MarcoAbisal.separador(200.0))
+	MarcoAbisal.enmarcar(self)
 	var columnas: HBoxContainer = HBoxContainer.new()
 	columnas.add_theme_constant_override("separation", 12)
 	vb.add_child(columnas)

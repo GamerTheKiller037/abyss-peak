@@ -72,6 +72,9 @@ var _muerto: bool = false
 var _can_damage_jugador: bool = true
 var invulnerabilidad: bool = true
 var dashing: bool = false
+## Cayendo en picada por el hechizo de descenso (S + Shift): invulnerable hasta tocar el suelo.
+var descendiendo: bool = false
+const VEL_DESCENSO: float = 560.0
 var direccion: float = 0.0
 var gravedad_on: bool = true
 var _mirada_x: float = 1.0
@@ -240,8 +243,14 @@ func _physics_process(delta: float) -> void:
 				if not atacando:
 					animacion.flip_h = direccion < 0.0
 
+	if descendiendo:
+		velocity = Vector2(0.0, VEL_DESCENSO)
+		Hechizos.estela_descenso(self)
 	_vel_caida = velocity.y
 	move_and_slide()
+	if descendiendo and is_on_floor():
+		descendiendo = false
+		Hechizos.onda_descenso(self, stats.dano_magia, VEL_DESCENSO)
 	_juice_movimiento(delta)
 
 	_actualizar_animacion()
@@ -656,7 +665,21 @@ func _intentar_magia() -> void:
 	InGameData.gastar_esencia(COSTO_MAGIA_ESENCIA)
 	InGameData.gastar_estamina(COSTO_MAGIA_ESTAMINA)
 
-	var dir: Vector2 = _obtener_direccion_ataque()
+	# Hechizos estilo Hollow Knight: W + Shift = aullido hacia arriba; S + Shift = descenso en area
+	if Input.is_action_pressed("arriba") and not Input.is_action_pressed("abajo"):
+		Sonidos.reproducir(&"magia", -3.0, 0.0)
+		Hechizos.aullido(self, stats.dano_magia)
+		return
+	if Input.is_action_pressed("abajo"):
+		Sonidos.reproducir(&"magia", -3.0, 0.0)
+		if is_on_floor():
+			Hechizos.onda_descenso(self, stats.dano_magia)
+		else:
+			descendiendo = true
+			velocity = Vector2(0.0, VEL_DESCENSO)
+			Juice.anillo(get_parent(), global_position + centro_cuerpo, Color(Hechizos.COLOR_BORDE, 0.9), 14.0, 0.2, 0.8)
+		return
+	var dir: Vector2 = Vector2(_mirada_x, 0.0)
 	Sonidos.reproducir(&"magia", -4.0)
 	var proyectil: ProyectilOscuro = proyectil_oscuro_escena.instantiate() as ProyectilOscuro
 	proyectil.direccion = dir
@@ -752,11 +775,17 @@ func usar_objeto() -> bool:
 				return false
 			_alga_restante = 10.0
 			Sonidos.reproducir(&"frasco_vida", -9.0, 0.05)
+			EfectoAura.aplicar(self, "alga", 10.0, centro_cuerpo)
+			if titere != null:
+				titere.destello_color(EfectoAura.COLOR_ALGA)
 			_enfriamiento_objeto = 0.5
 		"perla_aliento":
 			InGameData.bonus_regen = 15.0
 			InGameData.estamina = InGameData.ESTAMINA_MAXIMA
 			Sonidos.reproducir(&"frasco_esencia", -9.0, 0.05)
+			EfectoAura.aplicar(self, "perla", 15.0, centro_cuerpo)
+			if titere != null:
+				titere.destello_color(EfectoAura.COLOR_PERLA)
 			_enfriamiento_objeto = 0.5
 	Inventario.gastar_objeto(id)
 	return true
@@ -766,13 +795,13 @@ func usar_objeto() -> bool:
 
 ## true mientras no puede recibir dano: frames de invulnerabilidad tras un golpe o durante el dash.
 func es_invulnerable() -> bool:
-	return not _can_damage_jugador or dashing
+	return not _can_damage_jugador or dashing or descendiendo
 
 
 func damage_jugador(_body: Node2D) -> void:
 	if _body != null and _body.is_in_group("inofensivo"):
 		return
-	if dashing:
+	if dashing or descendiendo:
 		_esquiva()
 		return
 	if not _can_damage_jugador:

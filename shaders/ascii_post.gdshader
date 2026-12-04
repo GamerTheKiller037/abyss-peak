@@ -18,6 +18,9 @@ uniform sampler2D screen_tex : hint_screen_texture, filter_nearest, repeat_disab
 uniform sampler2D mask_terreno : hint_default_black, filter_linear, repeat_disable;
 uniform sampler2D mask_entidad : hint_default_black, filter_linear, repeat_disable;
 uniform bool usar_mascaras = false;
+// Ronda 10: en niveles cuyo fondo se mueve con la camara (La Superficie) la rejilla del FONDO se
+// ancla a la pantalla: asi el fondo no "parpadea" al deslizarse bajo una rejilla fija al mundo.
+uniform bool fondo_anclado_pantalla = false;
 
 // --- Geometria (la actualiza ascii_post.gd cada frame) ---
 uniform float escala_px = 3.0;          // pixeles de pantalla por pixel del juego
@@ -174,6 +177,10 @@ void fragment() {
 			} else {
 				capa = 0;
 				cs = cs_fondo;
+				if (fondo_anclado_pantalla) {
+					ancla = origen_px;
+					w = s - ancla;
+				}
 				cell = floor(w / cs_fondo);
 			}
 		}

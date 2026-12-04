@@ -33,6 +33,8 @@ var alto: int = 48
 var paleta: Dictionary = {}
 var color_oscuridad: Color = Color(0.4, 0.4, 0.5)
 var tinte_ascii: Color = Color.WHITE
+## true = el fondo del ASCII se ancla a la pantalla (fondo que sigue a la camara: La Superficie)
+var fondo_ascii_pantalla: bool = false
 var semilla: int = 1
 var estilo_fondo: String = "ruinas" # ruinas | abismo | algas | superficie
 var con_burbujas: bool = false
@@ -303,6 +305,8 @@ func _actualizar_cueva(delta: float) -> void:
 	_modulo.color = color_oscuridad.lerp(oscuridad_cueva, _k_cueva)
 	if _ascii != null:
 		_ascii.tinte = tinte_ascii.lerp(tinte_cueva, _k_cueva)
+		if fondo_ascii_pantalla:
+			_ascii.fondo_anclado_pantalla = _k_cueva < 0.5   # en la cueva el fondo es fijo al mundo
 
 
 func _crear_fondo_lejano() -> void:
@@ -640,6 +644,7 @@ func _crear_ambiente() -> void:
 	var ascii: AsciiPost = ASCII.instantiate() as AsciiPost
 	ascii.tinte = tinte_ascii
 	add_child(ascii)
+	ascii.fondo_anclado_pantalla = fondo_ascii_pantalla
 	_ascii = ascii
 	add_child(HUD.instantiate())
 	add_child(HudInventario.new())

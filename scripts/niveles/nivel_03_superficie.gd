@@ -18,6 +18,7 @@ func _configurar() -> void:
 	con_burbujas = true                       # aun bajo el agua, a punto de salir
 	color_oscuridad = Color(0.56, 0.68, 0.7)  # luz filtrada por el agua (turquesa claro)
 	tinte_ascii = Color(1.0, 1.06, 1.08)
+	fondo_ascii_pantalla = true               # el horizonte sigue a la camara: sin parpadeo
 	paleta = {
 		"base": Color(0.42, 0.38, 0.30), "claro": Color(0.70, 0.64, 0.50), "oscuro": Color(0.28, 0.38, 0.44),
 		"acento": Color(1.0, 0.5, 0.45), "vegetal": Color(0.2, 0.72, 0.6), "brillo": Color(1.0, 1.0, 0.85),
